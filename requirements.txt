@@ -4,3 +4,6 @@ osmnx
 networkx
 pillow
 python-multipart
+
+rasterio
+httpx

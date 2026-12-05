@@ -31,6 +31,13 @@ class RouteSearchTests(unittest.TestCase):
         self.assertEqual(result[0]['lat'], 38.98819)
         self.assertEqual(result[0]['lon'], -76.94469)
 
+    def test_duplicate_osm_results_are_removed(self):
+        search._CACHE.clear();search._LAST_REQUEST=0
+        feature={'properties':{'name':'McKeldin Mall','osm_type':'W','osm_id':66574557},'geometry':{'coordinates':[-76.9418577,38.9859938]}}
+        with patch('backend.search.urlopen',return_value=io.BytesIO(json.dumps({'features':[feature,feature]}).encode())):
+            result=place_search('McKeldin Mall')
+        self.assertEqual(len(result),1)
+
     def test_upstream_timeout_is_actionable(self):
         with patch('backend.app.search_places', side_effect=TimeoutError):
             with self.assertRaises(HTTPException) as caught:
