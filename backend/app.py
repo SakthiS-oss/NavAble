@@ -4,12 +4,13 @@ import os
 from pathlib import Path
 import json, uuid
 from typing import Optional
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
+from backend.search import search_places, SearchRateLimited
 from backend.profiles import HAZARD_TYPES, PROFILE_SETTINGS, OpenAIInterpretationError, custom_profile, recommend_profile, recommend_profile_openai
 from backend.graph import ROOT, GRAPH_FILE, load_graph, compare, refresh_hazards, warm_profile_routes, _active
 
@@ -57,6 +58,12 @@ class RecommendedRoute(BaseModel):
 def health():return {"ok":True}
 @app.get("/places")
 def places():return read_json(PLACES,[])
+@app.get("/places/search")
+def place_search(q:str=Query(min_length=2,max_length=200)):
+    if len(q.strip())<2:raise HTTPException(400,detail="Enter at least two characters to search.")
+    try:return search_places(q)
+    except SearchRateLimited as error:raise HTTPException(429,detail=str(error)) from error
+    except Exception as error:raise HTTPException(502,detail="Place search is unavailable. Try again or choose a saved campus destination.") from error
 @app.get("/profiles")
 def profiles():return PROFILE_SETTINGS
 @app.get("/hazards")
@@ -68,6 +75,7 @@ def get_route(start:str,end:str,profile:str="walking"):
         origin,destination=resolve(start),resolve(end)
         return compare(load_graph(),origin,destination,PROFILE_SETTINGS[profile])
     except HTTPException:raise
+    except ValueError as e:raise HTTPException(400,detail=str(e)) from e
     except Exception as e:raise HTTPException(503,detail=f"Routing unavailable: {e}") from e
 @app.post("/route/custom")
 def custom_route(body:CustomRoute):
@@ -77,6 +85,7 @@ def custom_route(body:CustomRoute):
         origin,destination=resolve(body.start),resolve(body.end)
         return compare(load_graph(),origin,destination,p)
     except HTTPException:raise
+    except ValueError as e:raise HTTPException(400,detail=str(e)) from e
     except Exception as e:raise HTTPException(503,detail=f"Routing unavailable: {e}") from e
 @app.post("/route/recommend")
 def recommend_route(body:RecommendedRoute):
@@ -93,6 +102,7 @@ def recommend_route(body:RecommendedRoute):
         result["recommendation"]=details
         return result
     except HTTPException:raise
+    except ValueError as e:raise HTTPException(400,detail=str(e)) from e
     except Exception as e:raise HTTPException(503,detail=f"Routing unavailable: {e}") from e
 @app.post("/report")
 async def report(lat:float=Form(...),lon:float=Form(...),hazard_type:str=Form(...),severity:int=Form(...),wheelchair_passable:bool=Form(...),description:str=Form(""),measured_slope_pct:Optional[float]=Form(None),expires_in_hours:Optional[float]=Form(None),source:str=Form("app"),photo:Optional[UploadFile]=File(None)):

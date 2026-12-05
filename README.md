@@ -216,3 +216,13 @@ For API behavior, run the backend and use the route example under **Run the back
 3. Submit a clearly labeled rehearsal barrier report from the app or dashboard.
 4. Show the report appear and the route update for the selected profile.
 5. Explain which path changed, the extra time, and the report’s timestamp/source. Be clear that reports are community-submitted.
+
+## Destination search and GPS troubleshooting
+
+In either the Start or Destination field, type a building, place, or address and tap its search button (or the keyboard Search key). Presets remain available immediately. Search results use their coordinates for both preset-profile and custom-needs routes; their names do not need to exist in `data/places.json`. Search is powered by [Photon](https://github.com/komoot/photon) and OpenStreetMap. Queries are sent only when submitted, through `GET /places/search?q=...`, with an eight-second upstream timeout, an hour-long bounded cache, and at most one new upstream request per second in this single-process prototype. Set `PHOTON_SEARCH_URL` on the backend to use another Photon instance. The public demo service has no availability guarantee and is intended for reasonable request volumes; use a dedicated instance before scaling.
+
+Place search can return locations anywhere, but hazard-aware routes still use the UMD walking graph. Origins or destinations more than 500 meters from any graph node are rejected with an explicit coverage error. Search does not extend routing coverage.
+
+**My location** reuses a device fix only when it is at most 30 seconds old with accuracy within 75 meters; otherwise it waits for a new fix using a GPS subscription that is removed after success or timeout. Concurrent location requests share the same acquisition. The Start section shows GPS status, accuracy, and location-specific errors. Both Find route and Recommend my route use the same location flow. API requests are canceled after 15 seconds, including stalled response bodies; hazard polls and route requests cannot overlap with others of the same kind. A request timeout identifies the backend address and endpoint without including GPS coordinates. If it persists, check the phone's Expo Go local-network permission and the address in Settings. Saved preset previews do not prove that the live backend is reachable.
+
+After backend changes, restart Uvicorn (or start it with `--reload` during development). After mobile changes, reload Expo Go.
