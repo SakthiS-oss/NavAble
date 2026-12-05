@@ -1,0 +1,1 @@
+"""NavAble ChatGPT MCP plugin."""

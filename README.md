@@ -35,7 +35,7 @@ npx expo start
 
 Scan the QR code with Expo Go. If campus Wi-Fi blocks connections between devices, start Expo with `npx expo start --tunnel` and set `API_BASE_URL` to an HTTPS ngrok URL forwarding to port 8000. Keep the backend running and allow inbound TCP port 8000 through Windows Firewall on your private network.
 
-The app has Navigate, Report, Slope, and Settings tabs. On Navigate, users can choose a preset mobility profile or describe route needs in their own words. The local recommendation matcher converts stated barriers into a custom route profile and returns an explanation; it does not call an external AI service, require an API key, or save the description. The app asks for foreground location access at launch, saves preset and cue preferences locally, and shows an offline banner when the API cannot be reached.
+The app has Navigate, Report, Slope, and Settings tabs. On Navigate, users can choose a preset mobility profile or describe route needs in their own words. The local recommendation matcher converts stated barriers into a custom route profile and returns an explanation; it does not call an external AI service, require an API key, or save the description. While a route is open, the app checks for new reports every five seconds and recalculates when the active report set changes. The app asks for foreground location access at launch, saves preset and cue preferences locally, and shows an offline banner when the API cannot be reached.
 
 For networks that block connections between devices, run `ngrok http 8000` in another PowerShell window and use its HTTPS forwarding URL in `mobile/config.js`. Start Expo with `npx expo start --tunnel` to tunnel the app connection separately.
 
@@ -62,6 +62,20 @@ python scripts/relabel.py .\labels.json
 
 The script updates matching ids in `data/hazards.json` and prints rejected rows. It does not make an API call.
 
+## ChatGPT plugin (MCP)
+
+NavAble exposes a read-only MCP plugin at `http://127.0.0.1:8001/mcp`. It provides `list_campus_places`, `get_live_hazards`, and `recommend_accessible_route`; the latter two read the current local API data and include report timestamps or route reasoning. No MCP package or API key is required. User reports are community submissions, not an official live UMD feed.
+
+To connect it in ChatGPT on the web, keep the NavAble backend running on port 8000, then start the plugin in a second PowerShell window:
+
+```powershell
+cd C:\Users\sakth\Downloads\navable
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn plugin.mcp_server:app --host 127.0.0.1 --port 8001
+```
+
+In ChatGPT, choose **Plugins → Add custom MCP server**, select a Secure MCP Tunnel to local port `8001`, and use the tunnel URL ending in `/mcp`. Only the plugin's read-only routes are exposed through this tunnel. For example, ask: “Check NavAble reports from the last 15 minutes, then recommend a route from McKeldin Library to Iribe Center for someone who uses a wheelchair and needs to avoid stairs. Include report times and any limitations.” Custom MCP connections in ChatGPT are currently web-only; the NavAble phone app continues to use the REST API directly.
+
 ## Main endpoints
 
-`GET /health`, `/places`, `/profiles`, `/hazards`, `/route`; `POST /route/custom`, `/route/recommend`, `/report`, `/admin/reset`; and `DELETE /hazards/{id}`. Routes accept a saved place name or `lat,lon` for either endpoint.
+`GET /health`, `/places`, `/profiles`, `/hazards`, `/route`; `POST /route/custom`, `/route/recommend`, `/report`, `/admin/reset`; and `DELETE /hazards/{id}`. Routes accept a saved place name or `lat,lon` for either endpoint. The MCP plugin endpoint is `POST /mcp` on port 8001.
