@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from math import atan2, cos, degrees, radians, sin, sqrt
 from pathlib import Path
+from collections import OrderedDict
+from threading import RLock
 import osmnx as ox
 import networkx as nx
 from backend.profiles import HAZARD_MULTIPLIER
@@ -14,6 +16,9 @@ BLOCK_COST = 1e9
 _GRAPH = None
 _SNAPPED = []
 _SNAP_SOURCE = None
+_ROUTE_GRAPH_CACHE = OrderedDict()
+_ROUTE_GRAPH_CACHE_LOCK = RLock()
+_ROUTE_GRAPH_CACHE_LIMIT = 4
 
 def haversine(lat1, lon1, lat2, lon2):
     r=6371000; p1,p2=radians(lat1),radians(lat2); dp=radians(lat2-lat1); dl=radians(lon2-lon1)
@@ -95,16 +100,33 @@ def _edge_data(G,u,v,key=None):
     return data
 
 def _route_nodes(G,start,end,profile,hazards,avoid_blocks=False):
-    H=nx.DiGraph(); H.add_nodes_from(G.nodes(data=True))
-    edges=G.edges(keys=True,data=True) if G.is_multigraph() else ((u,v,None,data) for u,v,data in G.edges(data=True))
-    for u,v,key,data in edges:
-        cost=_weight(G,u,v,data,profile,hazards,key)
-        if avoid_blocks and cost>=BLOCK_COST: continue
-        length=float(data.get("length",0))
-        directions=((u,v),(v,u)) if not G.is_directed() else ((u,v),)
-        for a,b in directions:
-            if not H.has_edge(a,b) or cost<H[a][b]["cost"]:
-                H.add_edge(a,b,cost=cost,length=length,data=data,key=key)
+    profile_key=tuple(sorted(profile["multipliers"].items()))
+    hazard_key=tuple(sorted((str(h.get("id","")),str(h.get("hazard_type","")),float(h.get("severity",1)),bool(h.get("wheelchair_passable",False)),tuple(str(node) for node in (h.get("_edge") or ()))) for h in hazards))
+    cache_key=(id(G),profile_key,hazard_key,avoid_blocks)
+    with _ROUTE_GRAPH_CACHE_LOCK:
+        H=_ROUTE_GRAPH_CACHE.get(cache_key)
+        if H is not None:
+            _ROUTE_GRAPH_CACHE.move_to_end(cache_key)
+    if H is None:
+        H=nx.DiGraph(); H.add_nodes_from(G.nodes(data=True))
+        edges=G.edges(keys=True,data=True) if G.is_multigraph() else ((u,v,None,data) for u,v,data in G.edges(data=True))
+        for u,v,key,data in edges:
+            cost=_weight(G,u,v,data,profile,hazards,key)
+            if avoid_blocks and cost>=BLOCK_COST: continue
+            length=float(data.get("length",0))
+            directions=((u,v),(v,u)) if not G.is_directed() else ((u,v),)
+            for a,b in directions:
+                if not H.has_edge(a,b) or cost<H[a][b]["cost"]:
+                    H.add_edge(a,b,cost=cost,length=length,data=data,key=key)
+        with _ROUTE_GRAPH_CACHE_LOCK:
+            existing=_ROUTE_GRAPH_CACHE.get(cache_key)
+            if existing is None:
+                _ROUTE_GRAPH_CACHE[cache_key]=H
+                while len(_ROUTE_GRAPH_CACHE)>_ROUTE_GRAPH_CACHE_LIMIT:
+                    _ROUTE_GRAPH_CACHE.popitem(last=False)
+            else:
+                H=existing
+                _ROUTE_GRAPH_CACHE.move_to_end(cache_key)
     try: nodes=nx.shortest_path(H,nearest_node(G,*start),nearest_node(G,*end),weight="cost")
     except (nx.NetworkXNoPath,nx.NodeNotFound): return [],0,False,{}
     length=sum(float(H[a][b]["length"]) for a,b in zip(nodes,nodes[1:]))
