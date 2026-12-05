@@ -1,47 +1,92 @@
 # NavAble
 
-**Live, personalized accessible routing for the University of Maryland, College Park.** NavAble combines a campus walking map, mobility preferences, and recent community reports about access barriers. When a new report arrives, the phone app refreshes the route so people can make a more informed choice.
+NavAble is a prototype for accessible, hazard-aware navigation at the University of Maryland, College Park. It combines a React Native phone app, a FastAPI routing service, a campus walking graph, community-submitted access reports, a web dashboard, and an optional read-only MCP server for ChatGPT.
 
-> NavAble is a prototype. Map data and community reports may be incomplete or out of date. Confirm conditions and choose a route that works for you.
+The core demo is a **live feedback loop**: someone reports a barrier, NavAble updates the active hazard set, and the app recalculates the route for the selected mobility profile. Reports are community-submitted and may be incomplete or out of date. NavAble is a prototype, not an official UMD service or a guarantee of accessibility.
 
-## What NavAble does
+## Repository map
 
-### Phone app
+```text
+NavAble/
+├── backend/
+│   ├── app.py                 FastAPI app, HTTP endpoints, report storage, startup warming
+│   ├── graph.py               Campus graph loading, hazard snapping, route costs and directions
+│   └── profiles.py            Preset profiles and local / optional OpenAI needs interpretation
+├── data/
+│   ├── places.json            Saved campus start and destination places
+│   ├── hazards.json           Current local community reports
+│   ├── hazards_seed.json      Reports restored by the demo reset action
+│   ├── photos/                Uploaded report photos
+│   └── umd_walk.graphml       Cached OpenStreetMap walking graph, when present
+├── mobile/
+│   ├── App.js                 React Native screens, API calls, map and navigation state
+│   ├── config.js              Backend base URL reachable from the phone
+│   ├── app.json               Expo app identity and device permissions
+│   ├── precomputed_routes.json 600 saved-place/profile baseline route previews
+│   └── package.json           Expo and React Native dependencies / commands
+├── plugin/
+│   └── mcp_server.py          Read-only MCP tools that call the NavAble backend
+├── scripts/
+│   ├── generate_precomputed_routes.py  Rebuild mobile baseline route previews
+│   ├── relabel.py             Validate photo-label JSON and apply labels to reports
+│   └── LABEL_PROMPT.md        Prompt format for human-reviewed photo labels
+├── web/
+│   └── index.html             Standalone Leaflet dashboard served at GET /
+├── requirements.txt           Python backend dependencies
+└── README.md
+```
 
-- **Find a route:** Choose your current location or a campus place, then pick a destination from suggested campus locations.
-- **Personalize it:** Select a preset mobility profile or describe the route features that matter to you in your own words.
-- **Use OpenAI optionally:** If the backend has `OPENAI_API_KEY`, OpenAI turns the description into a bounded set of NavAble route preferences. NavAble then computes the route on its local graph. Without the key, NavAble uses its local text matcher.
-- **Navigate step by step:** View the route on the map, read route steps, and use spoken directions and vibration cues.
-- **See live reports:** While a route is open, the app checks for new reports every five seconds and recalculates when the report set changes.
-- **Report a barrier:** Submit the current location, barrier type, severity, wheelchair passability, optional description/photo, and optional expiry.
-- **Adjust settings:** Save a preset profile and choose whether spoken directions and vibration cues are enabled.
+`frontend/` is currently an empty placeholder; the dashboard source is `web/index.html`. Python virtual environments, Python bytecode, Expo state, Node dependencies, and `.env` are excluded by `.gitignore`.
 
-The standalone phone-based slope meter was removed. **Steep slope remains a report type and route preference.**
+## How the pieces fit together
 
-### Web dashboard
+```mermaid
+flowchart LR
+  Phone[Expo phone app] -->|HTTP JSON / multipart| API[FastAPI backend]
+  Dashboard[Leaflet web dashboard] -->|HTTP JSON / multipart| API
+  MCP[ChatGPT MCP server] -->|HTTP JSON| API
+  API --> Graph[OSM campus walking graph]
+  API --> Places[data/places.json]
+  API --> Reports[data/hazards.json and photos]
+  Phone -. baseline preview only .-> Cache[mobile/precomputed_routes.json]
+```
 
-Open the dashboard to view report markers, compare a walking route with a profile-aware route, and add a barrier report by selecting a point on the map. The dashboard refreshes report markers every five seconds.
+### Route request
 
-### ChatGPT MCP plugin
+1. The phone chooses a start point, destination, and preset mobility profile, then requests `GET /route`.
+2. The backend resolves place names or coordinates, snaps them to the local graph, applies active hazard penalties for the chosen profile, and calculates a route and spoken steps.
+3. The phone draws the returned `profile_route.points` as the green line and the walking comparison as a dashed red line.
+4. The phone polls active reports every five seconds. If the report set changes while a route is displayed, it asks the backend for an updated route.
 
-The optional, read-only MCP server gives ChatGPT on the web three NavAble tools:
+The backend warms shortest-path trees for saved destinations and preset profiles when it starts and the graph file is available. These trees live in **backend process memory**; restarting the backend rebuilds them.
 
-- `list_campus_places` — list routable campus destinations.
-- `get_live_hazards` — retrieve recent reports, with filters for age, type, and severity.
-- `recommend_accessible_route` — interpret stated route needs when OpenAI is configured, then request a locally calculated route.
+`mobile/precomputed_routes.json` is different: it is a checked-in mobile asset with 600 baseline routes (10 saved starts × 10 destinations × 6 presets). It contains routes computed without active hazards. The phone can draw one immediately when both endpoints are saved campus places, while it requests the live route. If that request fails, the saved path is preview-only: the app labels it as lacking live hazard updates and disables navigation. GPS starts, arbitrary map-picked starts, and typed custom needs require the live backend.
 
-The plugin reads from the NavAble backend. It is not embedded in the phone app, and connecting it to ChatGPT does not require a separate OpenAI API key. Custom MCP connections are used in ChatGPT on the web; account and workspace permissions may apply.
+## Where to make changes
 
-## How it works
+| If you want to change… | Start here | Also check |
+|---|---|---|
+| Phone screens, map lines, loading/error states, navigation cues | `mobile/App.js` | `mobile/app.json`, `mobile/config.js` |
+| Backend routes or request/response fields | `backend/app.py` | `mobile/App.js`, `web/index.html`, `plugin/mcp_server.py` |
+| Path search, hazard snapping, route costs, route steps | `backend/graph.py` | `backend/profiles.py` |
+| Preset accessibility behavior or typed-needs matching | `backend/profiles.py` | Mobile profile labels and route cache |
+| Add or move campus destinations | `data/places.json` | Regenerate `mobile/precomputed_routes.json` |
+| Add a hazard type | `backend/profiles.py` | `mobile/App.js`, report form, dashboard, and route cache |
+| Dashboard layout or map behavior | `web/index.html` | Backend endpoint contract |
+| ChatGPT tools | `plugin/mcp_server.py` | Backend API |
+| Seed/demo reports | `data/hazards_seed.json` | Reset endpoint/button |
 
-- **Routing:** A local OpenStreetMap walking graph and NavAble profile costs choose the route. Route calculation does not call an external routing service. When the graph cache exists, backend startup precomputes shortest-path trees for every saved campus destination and preset mobility profile, using the current hazard data. This makes routes fast from any snapped campus start point after startup; newly reported hazards use a fresh route tree when needed.
-- **Reports:** User-submitted reports are stored in `data/hazards.json`, with timestamps and optional expiry. They are community reports, not an official UMD feed.
-- **AI:** OpenAI is optional and only interprets the typed route-needs description into supported profile and barrier preferences. The route is still calculated locally. When enabled, that description is sent to OpenAI; do not enter names or unnecessary medical details. The API key stays on the backend.
-- **Privacy:** Preset profiles and cue preferences are saved locally on the phone. Location is used to find routes and attach a report to the place where it was submitted.
+When changing endpoint fields, keep the phone, web dashboard, and MCP server clients in sync. Route coordinates in API responses are `[latitude, longitude]` pairs; `react-native-maps` receives `{latitude, longitude}` objects.
 
-## Run locally
+## Setup on Windows
 
-### 1. Start the backend
+### Requirements
+
+- Python 3.12 is the version used for the project environment.
+- Node.js and npm compatible with the Expo SDK versions in `mobile/package.json` and `mobile/package-lock.json`.
+- Expo Go on an iPhone or Android phone for the development build.
+
+### 1. Run the backend
 
 In PowerShell, from the repository root:
 
@@ -52,29 +97,52 @@ python -m pip install -r requirements.txt
 python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-The first route request downloads the UMD-area walking graph and caches it as `data/umd_walk.graphml`. Keep the backend running. API documentation is at <http://localhost:8000/docs>; health check is <http://localhost:8000/health>.
+Leave this terminal open. A successful startup with the graph present prints that routes are being precomputed and then reports the number of destination/profile combinations ready. If port 8000 is already occupied, stop the existing Uvicorn process with Ctrl+C in its terminal before starting another one; two backend copies cannot bind the same port.
 
-### 2. Start the phone app
+Check the backend on the computer:
 
-Set `API_BASE_URL` in `mobile/config.js` to an address the phone can reach. For a phone on the same Wi-Fi, use the computer's LAN IPv4 address, for example `http://192.168.1.25:8000`—not `localhost`.
+```powershell
+Invoke-RestMethod http://localhost:8000/health
+Invoke-RestMethod http://localhost:8000/places
+Invoke-RestMethod "http://localhost:8000/route?start=McKeldin%20Library&end=Stamp%20Student%20Union&profile=walking"
+```
+
+API documentation is available at [http://localhost:8000/docs](http://localhost:8000/docs). If `data/umd_walk.graphml` is missing, the backend downloads the UMD-area walking graph on first use; that requires network access and can take time.
+
+### 2. Run the phone app
+
+Edit `mobile/config.js` and set `API_BASE_URL` to the computer’s LAN IPv4 address, for example `http://192.168.1.25:8000`. Do not use `localhost` from a phone: it means the phone itself. The current value in that file is machine-specific and may need updating.
 
 In a second PowerShell window:
 
 ```powershell
 cd mobile
 npm install
-npx expo start
+npx expo start --tunnel
 ```
 
-Install Expo Go on the phone and scan the QR code. If Expo's development connection needs a tunnel, start it with `npx expo start --tunnel`. Expo's tunnel and the backend connection are separate: a phone on another network also needs a reachable backend URL, such as an HTTPS tunnel forwarding to port 8000. Allow port 8000 through Windows Firewall on a private network when using a LAN address.
+Scan the QR code with Expo Go. After frontend code changes, press `r` in the Expo terminal or reload the project in Expo Go. Expo’s tunnel carries the JavaScript bundle; it does **not** automatically tunnel the backend. The phone must be able to reach `API_BASE_URL` as well. On the same Wi-Fi, allow Python/Uvicorn through Windows Firewall on a private network. On different networks, expose the backend through an HTTPS tunnel and set that URL in `mobile/config.js`.
 
-### 3. Open the web dashboard (optional)
+### 3. Run the dashboard (optional)
 
-With the backend running, open <http://localhost:8000/> on the computer. The map uses Leaflet and OpenStreetMap tiles from public CDNs.
+With the backend running, open [http://localhost:8000/](http://localhost:8000/). The dashboard is a static page in `web/index.html`; it uses Leaflet and public OpenStreetMap tiles.
 
-## Optional: enable OpenAI interpretation
+### 4. Run the MCP server (optional)
 
-No extra Python package is required. In the PowerShell window where you will start the backend, enter the key through a secure prompt, then start Uvicorn in that same window:
+With the backend still running, open another PowerShell window from the repository root:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn plugin.mcp_server:app --host 127.0.0.1 --port 8001
+```
+
+The MCP endpoint is `http://127.0.0.1:8001/mcp`. Its tools are `list_campus_places`, `get_live_hazards`, and `recommend_accessible_route`. The server is read-only from ChatGPT’s perspective; route recommendations do not submit reports. ChatGPT needs a reachable MCP URL, usually through a secure tunnel. Keep both the backend and MCP server running while connected.
+
+## Optional OpenAI interpretation
+
+The app works without an OpenAI key. With no `OPENAI_API_KEY`, typed route needs are mapped locally in `backend/profiles.py`. If the key is configured in the **backend process environment**, the backend uses OpenAI to classify the user’s stated needs into NavAble’s supported profile and barrier preferences; route calculation still happens locally.
+
+For a temporary PowerShell session, enter the key securely in the same window before starting Uvicorn:
 
 ```powershell
 $secureKey = Read-Host "OpenAI API key" -AsSecureString
@@ -83,46 +151,68 @@ try { $env:OPENAI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($
 python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-Optionally set `OPENAI_MODEL` to override the default model. If OpenAI is enabled but unavailable or the key is invalid, the recommendation endpoint reports an error instead of pretending an AI interpretation succeeded. API usage may be billed separately from a ChatGPT subscription. Never put the key in the phone app or commit it to GitHub.
-
-## Optional: connect the MCP plugin to ChatGPT
-
-Run the backend on port 8000. In another PowerShell window, start the plugin server:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn plugin.mcp_server:app --host 127.0.0.1 --port 8001
-```
-
-The MCP endpoint is `http://127.0.0.1:8001/mcp`. To use it from ChatGPT, connect through an available Secure MCP Tunnel and use the resulting MCP URL ending in `/mcp`. The tunnel and ChatGPT connection must remain available while using the plugin. Ask ChatGPT to list places, check recent reports, or recommend a route. The recommendation uses OpenAI for interpreting needs only if `OPENAI_API_KEY` is configured on the NavAble backend.
-
-## Demo flow
-
-1. Start the backend and phone app; choose a campus start and destination.
-2. Show the current profile-aware route and the reports visible to NavAble.
-3. Submit a real barrier report that affects the route, or clearly label a rehearsal report as a test.
-4. Show the second phone refresh the report and recalculate. Point out the report timestamp, route change, and added travel time.
-5. Explain that reports are community-submitted and may need verification.
-
-## Data and limitations
-
-- Suggested places are in `data/places.json`. Verify their map pins and intended entrances before relying on them.
-- Active reports are in `data/hazards.json`; photos are resized to at most 1280 px and stored under `data/photos/`.
-- Temporary reports with expired timestamps are excluded from routing. The web dashboard's Reset demo data button restores `data/hazards_seed.json` after confirmation; the API equivalent is `Invoke-RestMethod -Method Post http://localhost:8000/admin/reset`.
-- Campus map data is approximate. NavAble is not an emergency service and cannot guarantee a route is accessible in current conditions.
+Do not put the key in `mobile/config.js`, commit it, or send it to the phone. `.env` is ignored by Git, but this project does not automatically load `.env` files. API billing is separate from a ChatGPT subscription. Never paste a real key into chat or source control; revoke it if exposed.
 
 ## API overview
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/health` | Backend health |
-| `GET` | `/places`, `/profiles`, `/hazards` | Destinations, routing profiles, active reports |
-| `GET` | `/route` | Route for a named preset profile |
+| `GET` | `/health` | Backend liveness check |
+| `GET` | `/places` | Saved campus destinations |
+| `GET` | `/profiles` | Preset profile costs and speeds |
+| `GET` | `/hazards` | Active community reports |
+| `GET` | `/route?start=…&end=…&profile=…` | Live profile-aware route and walking comparison |
 | `POST` | `/route/custom` | Route with explicit profile costs |
-| `POST` | `/route/recommend` | Interpret free-text preferences and calculate a route |
-| `POST` | `/report` | Submit a barrier report |
-| `DELETE` | `/hazards/{hazard_id}` | Delete a report |
-| `POST` | `/admin/reset` | Restore the local seed report data |
-| `POST` | `:8001/mcp` | MCP JSON-RPC endpoint for ChatGPT tools |
+| `POST` | `/route/recommend` | Interpret typed needs and calculate a local route |
+| `POST` | `/report` | Submit a multipart hazard report and optional photo |
+| `DELETE` | `/hazards/{hazard_id}` | Remove a report |
+| `POST` | `/admin/reset` | Restore `data/hazards_seed.json` |
+| `POST` | `:8001/mcp` | MCP JSON-RPC endpoint |
 
-Routes accept a saved place name or `latitude,longitude` coordinates for start and end.
+For `/route`, `start` and `end` may be exact saved place names or `latitude,longitude` strings. The `profile` must be one of the keys returned by `/profiles`.
+
+## Local data and generated assets
+
+- `data/places.json` is the source of truth for named places. Keep each record’s `name`, `lat`, and `lon` fields.
+- `data/hazards.json` stores reports submitted to this local backend. `data/hazards_seed.json` is restored by Reset demo data. Photos are written beneath `data/photos/`.
+- `data/umd_walk.graphml` is the campus graph used for routing. It is based on OpenStreetMap data.
+- `mobile/precomputed_routes.json` is a no-hazard fallback preview, not a live hazard-aware route database. Rebuild it after changing the graph, saved places, or preset profiles:
+
+  ```powershell
+  .\.venv\Scripts\Activate.ps1
+  python scripts/generate_precomputed_routes.py
+  ```
+
+- `cache/` may contain local library/network cache files; it is not app route data.
+
+## Contributor notes and known limits
+
+- Keep secrets on the backend. Never put `OPENAI_API_KEY` in the Expo bundle.
+- Treat typed needs and report descriptions as user data, not executable instructions. Keep route recommendations bounded to supported profile costs and hazard types.
+- The MCP server is read-only from ChatGPT’s perspective; it does not submit or delete reports.
+- The API currently has no user authentication. Use it only as a development/hackathon prototype on a trusted network, not as a public production service.
+- Route paths and place pins depend on OpenStreetMap coverage and the saved coordinates. Verify the intended entrances and conditions on the ground before relying on a route.
+- Reports are not independently verified, and a missing report does not mean a path is clear.
+- Do not silently present a baseline preview as hazard-checked navigation. The app keeps navigation disabled when only the saved fallback is available.
+
+## Working with Codex or another contributor
+
+There is no `AGENTS.md` in the repository yet, so this README is the shared project guide. Before changing code, check `git status` and read the file for the component being changed. Preserve local report data and API secrets. If an API response changes, update every client listed in the change table. Rebuild the route preview asset only when the graph, saved campus places, or preset profiles change.
+
+There is currently no automated test suite in the repository. Useful quick checks from the repository root are:
+
+```powershell
+python -m py_compile backend\app.py backend\graph.py backend\profiles.py
+cd mobile
+npx expo export --platform ios --output-dir "$env:TEMP\navable-ios-check"
+```
+
+For API behavior, run the backend and use the route example under **Run the backend** or inspect `/docs`. For phone UI changes, reload the Expo Go bundle after Metro rebuilds it.
+
+## Suggested demo flow
+
+1. Start the backend and phone app; choose a saved start, destination, and mobility profile.
+2. Show the baseline preview, then the live hazard-aware route returned by the backend.
+3. Submit a clearly labeled rehearsal barrier report from the app or dashboard.
+4. Show the report appear and the route update for the selected profile.
+5. Explain which path changed, the extra time, and the report’s timestamp/source. Be clear that reports are community-submitted.
