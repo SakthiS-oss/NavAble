@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from pathlib import Path
 import json, uuid
 from threading import RLock
-from backend.capabilities import Capabilities, profile_with_capabilities, interpret_capabilities
+from backend.capabilities import Capabilities, CapabilitiesInterpretationError, profile_with_capabilities, interpret_capabilities, interpret_capabilities_openai
 from backend.photo_assessment import assess, normalized_photo, lookup, AssessmentUnavailable
 from typing import Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Query
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from backend.search import search_places, SearchRateLimited
 from backend.profiles import HAZARD_TYPES, PROFILE_SETTINGS, OpenAIInterpretationError, custom_profile, recommend_profile, recommend_profile_openai
 from backend.graph import ROOT, GRAPH_FILE, load_graph, compare, _active
+from backend.routing import plan as plan_personalized_route
 
 load_dotenv(ROOT/".env",override=False)
 
@@ -141,7 +142,12 @@ class InterpretNeeds(BaseModel):
 @app.post("/capabilities/interpret")
 def interpret_needs(body:InterpretNeeds):
     if body.profile not in PROFILE_SETTINGS:raise HTTPException(400,detail="Unknown profile")
-    return interpret_capabilities(body.description,body.profile)
+    try:
+        if os.environ.get("OPENAI_API_KEY"):
+            return interpret_capabilities_openai(body.description,body.profile)
+        return interpret_capabilities(body.description,body.profile)
+    except ValueError as error:raise HTTPException(400,detail=str(error)) from error
+    except CapabilitiesInterpretationError as error:raise HTTPException(502,detail=str(error)) from error
 
 @app.post("/route/personalized")
 def personalized_route(body:PersonalizedRoute):
@@ -150,7 +156,8 @@ def personalized_route(body:PersonalizedRoute):
         base=PROFILE_SETTINGS[body.profile]
         if body.multipliers is not None:base=custom_profile(body.multipliers,base['speed'])
         profile=profile_with_capabilities(base,body.capabilities)
-        result=compare(load_graph(),resolve(body.start),resolve(body.end),profile)
+        reports=read_json(HAZARDS,[])
+        result=plan_personalized_route(load_graph(),resolve(body.start),resolve(body.end),profile,reports)
         if body.compact:
             # The phone needs navigation geometry and warnings, not per-edge diagnostics.
             for name in ('walking','profile_route'):

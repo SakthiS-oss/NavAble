@@ -1,12 +1,12 @@
 """Small, dependency-free MCP endpoint for the NavAble API.
 
 The endpoint uses Streamable HTTP's JSON request/response mode. It exposes
-read-only tools so it can be tested with ChatGPT connections that allow
-read/fetch access without enabling writes.
+campus lookup, personalized route, and community barrier-report tools.
 """
 import asyncio
 import json
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -62,11 +62,38 @@ TOOLS = [
                 "start": {"type": "string", "minLength": 1},
                 "end": {"type": "string", "minLength": 1},
                 "mobility_needs": {"type": "string", "minLength": 2, "maxLength": 500},
+                "profile": {"type": "string", "enum": ["walking", "manual_wheelchair", "power_wheelchair", "crutches", "stroller", "low_vision"], "default": "walking"},
             },
             "required": ["start", "end", "mobility_needs"],
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "submit_barrier_report",
+        "title": "Submit a NavAble barrier report",
+        "description": (
+            "Submit a community report for a barrier the user personally observed. Ask for or confirm its map coordinates, "
+            "type, and severity before calling this tool. Reports are unverified observations and may change live routes. "
+            "This tool writes a report to the connected NavAble backend; it does not assess a photo or claim the path is unsafe for everyone."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lat": {"type": "number", "minimum": -90, "maximum": 90},
+                "lon": {"type": "number", "minimum": -180, "maximum": 180},
+                "hazard_type": {"type": "string", "enum": ["stairs", "steep_slope", "rough_surface", "construction", "narrow_path", "no_curb_cut", "heavy_door", "broken_elevator", "other"]},
+                "severity": {"type": "integer", "minimum": 1, "maximum": 5},
+                "wheelchair_passable": {"type": "boolean"},
+                "description": {"type": "string", "maxLength": 500},
+                "clear_width_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 5},
+                "path_closed": {"type": "boolean", "default": False},
+                "expires_in_hours": {"type": "number", "exclusiveMinimum": 0, "maximum": 8760},
+            },
+            "required": ["lat", "lon", "hazard_type", "severity", "wheelchair_passable"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
     },
 ]
 
@@ -94,6 +121,39 @@ def _backend_request(path, payload=None):
         raise ToolError(f"NavAble API returned HTTP {exc.code}: {detail}") from exc
     except (URLError, TimeoutError, OSError, ValueError) as exc:
         raise ToolError(f"Could not reach the NavAble API at {BACKEND_URL}: {exc}") from exc
+
+
+def _submit_report(arguments):
+    fields = {key: arguments[key] for key in ("lat", "lon", "hazard_type", "severity", "wheelchair_passable")}
+    fields.update({key: arguments[key] for key in ("description", "clear_width_m", "path_closed", "expires_in_hours") if key in arguments})
+    fields["source"] = "plugin"
+    boundary = "----NavAble" + uuid.uuid4().hex
+    chunks = []
+    for name, value in fields.items():
+        chunks.extend([
+            f"--{boundary}\r\n".encode(),
+            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode(),
+            str(value).lower().encode() if isinstance(value, bool) else str(value).encode(),
+            b"\r\n",
+        ])
+    chunks.append(f"--{boundary}--\r\n".encode())
+    request = Request(
+        BACKEND_URL + "/report",
+        data=b"".join(chunks),
+        headers={"Accept": "application/json", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode("utf-8")).get("detail", str(exc))
+        except (ValueError, AttributeError):
+            detail = str(exc)
+        raise ToolError(f"NavAble rejected the report (HTTP {exc.code}): {detail}") from exc
+    except (URLError, TimeoutError, OSError, ValueError) as exc:
+        raise ToolError(f"Could not submit the report to NavAble: {exc}") from exc
 
 
 def _parse_time(value):
@@ -142,21 +202,48 @@ def _call_tool(name, arguments):
 
     if name == "recommend_accessible_route":
         start, end, needs = (arguments.get(key) for key in ("start", "end", "mobility_needs"))
+        profile = arguments.get("profile", "walking")
         if not all(isinstance(value, str) and value.strip() for value in (start, end, needs)):
             raise ToolError("start, end, and mobility_needs are required non-empty strings")
         if len(needs) > 500:
             raise ToolError("mobility_needs must be 500 characters or fewer")
-        result = _backend_request("/route/recommend", {"start": start, "end": end, "description": needs})
+        if profile not in ("walking", "manual_wheelchair", "power_wheelchair", "crutches", "stroller", "low_vision"):
+            raise ToolError("profile must be a supported NavAble preset")
+        draft = _backend_request("/capabilities/interpret", {"description": needs, "profile": profile})
+        result = _backend_request("/route/personalized", {
+            "start": start,
+            "end": end,
+            "profile": profile,
+            "capabilities": draft["capabilities"],
+            "multipliers": draft["multipliers"],
+        })
         return {
             "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "summary": result.get("summary"),
-            "recommendation": result.get("recommendation"),
+            "recommendation": draft,
             "accessible_route": result.get("profile_route"),
             "walking_route": result.get("walking"),
             "hazards_avoided": result.get("hazards_avoided", []),
             "extra_minutes": result.get("extra_minutes"),
             "steps": (result.get("steps") or [])[:30],
+            "warnings": result.get("warnings", []),
+            "constraints": result.get("constraints", draft.get("capabilities")),
             "report_data_note": "Uses active reports in this NavAble backend; reports are user-submitted and may be incomplete or out of date.",
+        }
+
+    if name == "submit_barrier_report":
+        try:
+            result = _submit_report(arguments)
+        except KeyError as exc:
+            raise ToolError(f"Missing required report field: {exc.args[0]}") from exc
+        return {
+            "submitted": True,
+            "report_id": result.get("id"),
+            "hazard_type": result.get("hazard_type"),
+            "severity": result.get("severity"),
+            "reported_at": result.get("reported_at"),
+            "verification": result.get("verification", "community_report"),
+            "note": "Community report submitted. It is unverified and may affect subsequent route recommendations.",
         }
 
     raise ToolError(f"Unknown NavAble tool: {name}")

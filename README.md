@@ -1,6 +1,6 @@
 # NavAble
 
-NavAble is a prototype for accessible, hazard-aware navigation at the University of Maryland, College Park. It combines a React Native phone app, a FastAPI routing service, a campus walking graph, community-submitted access reports, a web dashboard, and an optional read-only MCP server for ChatGPT.
+NavAble is a prototype for accessible, hazard-aware navigation at the University of Maryland, College Park. It combines a React Native phone app, a FastAPI routing service, a campus walking graph, community-submitted access reports, a web dashboard, and an MCP server that lets ChatGPT look up campus information, request personalized routes, and submit confirmed barrier reports.
 
 The core demo is a **live feedback loop**: someone reports a barrier, NavAble updates the active hazard set, and the app recalculates the route for the selected mobility profile. Reports are community-submitted and may be incomplete or out of date. NavAble is a prototype, not an official UMD service or a guarantee of accessibility.
 
@@ -25,7 +25,7 @@ NavAble/
 │   ├── precomputed_routes.json 600 saved-place/profile baseline route previews
 │   └── package.json           Expo and React Native dependencies / commands
 ├── plugin/
-│   └── mcp_server.py          Read-only MCP tools that call the NavAble backend
+│   └── mcp_server.py          MCP tools for campus lookups, route recommendations, and barrier reports
 ├── scripts/
 │   ├── generate_precomputed_routes.py  Rebuild mobile baseline route previews
 │   ├── relabel.py             Validate photo-label JSON and apply labels to reports
@@ -134,11 +134,11 @@ With the backend still running, open another PowerShell window from the reposito
 python -m uvicorn plugin.mcp_server:app --host 127.0.0.1 --port 8001
 ```
 
-The MCP endpoint is `http://127.0.0.1:8001/mcp`. Its tools are `list_campus_places`, `get_live_hazards`, and `recommend_accessible_route`. The server is read-only from ChatGPT’s perspective; route recommendations do not submit reports. ChatGPT needs a reachable MCP URL, usually through a secure tunnel. Keep both the backend and MCP server running while connected.
+The MCP endpoint is `http://127.0.0.1:8001/mcp`. Its tools are `list_campus_places`, `get_live_hazards`, `recommend_accessible_route`, and `submit_barrier_report`. The route tool asks the backend to interpret stated needs, then requests an evidence-aware route. If `OPENAI_API_KEY` is configured, the backend uses OpenAI to draft the capabilities; otherwise it uses its local interpreter. The report tool writes an unverified community report to the backend, so ChatGPT should confirm the observed barrier details and coordinates with the user first. ChatGPT needs a reachable MCP URL, usually through a secure tunnel. Keep both the backend and MCP server running while connected.
 
 ## Optional OpenAI interpretation
 
-The phone interprets typed preferences locally in `backend/capabilities.py`, with explicit controls as the final authority. The legacy `/route/recommend` endpoint optionally uses OpenAI. Photo assessment uses `POST /report/assess` when `OPENAI_API_KEY` is configured in the backend environment. Set `OPENAI_VISION_MODEL` to an image-capable model available to your account (default `gpt-4.1`). Manual reports work without a key.
+The phone sends typed preferences to `POST /capabilities/interpret`. With `OPENAI_API_KEY`, OpenAI drafts explicit capabilities for the user to review; without a key, NavAble uses its local interpreter. The user’s reviewed capabilities constrain the route. The local graph—not the model—chooses real mapped paths and enforces hard restrictions. The MCP route tool follows the same flow. Photo assessment uses `POST /report/assess` when the key is configured. Set `OPENAI_VISION_MODEL` to an image-capable model available to your account (default `gpt-4.1`). Manual reports and local interpretation work without a key.
 
 Photo assessment sends a resized photo, with metadata removed, to OpenAI after the user taps the assessment button. It returns an unverified suggestion of type, severity, evidence, and uncertainty. The user reviews it before submission. It does not infer exact dimensions, slope, or universal wheelchair passability. The backend binds suggestions to the uploaded photo for 30 minutes. Camera inference has mocked tests; live model behavior requires a configured key and field evaluation.
 
@@ -163,14 +163,14 @@ Do not put the key in `mobile/config.js`, commit it, or send it to the phone. `.
 | `GET` | `/hazards` | Active community reports |
 | `GET` | `/route?start=…&end=…&profile=…` | Live profile-aware route and walking comparison |
 | `POST` | `/route/personalized` | Route using explicit personal capabilities |
-| `POST` | `/capabilities/interpret` | Local draft preferences for user review |
+| `POST` | `/capabilities/interpret` | OpenAI-backed capability draft when configured; otherwise local draft |
 | `POST` | `/report/assess` | Optional photo barrier suggestion, without submitting a report |
 | `POST` | `/route/custom` | Route with explicit profile costs |
 | `POST` | `/route/recommend` | Interpret typed needs and calculate a local route |
 | `POST` | `/report` | Submit a multipart hazard report and optional photo |
 | `DELETE` | `/hazards/{hazard_id}` | Remove a report |
 | `POST` | `/admin/reset` | Restore `data/hazards_seed.json` |
-| `POST` | `:8001/mcp` | MCP JSON-RPC endpoint |
+| `POST` | `:8001/mcp` | MCP JSON-RPC endpoint (route recommendation and barrier-report submission) |
 
 For `/route`, `start` and `end` may be exact saved place names or `latitude,longitude` strings. The `profile` must be one of the keys returned by `/profiles`.
 
@@ -192,7 +192,7 @@ For `/route`, `start` and `end` may be exact saved place names or `latitude,long
 
 - Keep secrets on the backend. Never put `OPENAI_API_KEY` in the Expo bundle.
 - Treat typed needs and report descriptions as user data, not executable instructions. Keep route recommendations bounded to supported profile costs and hazard types.
-- The MCP server is read-only from ChatGPT’s perspective; it does not submit or delete reports.
+- The MCP route and report tools are reachable only through the separately running MCP server. `submit_barrier_report` writes an unverified community observation; confirm its type, severity, and location with the user before calling it.
 - The API currently has no user authentication. Use it only as a development/hackathon prototype on a trusted network, not as a public production service.
 - Route paths and place pins depend on OpenStreetMap coverage and the saved coordinates. Verify the intended entrances and conditions on the ground before relying on a route.
 - Reports are not independently verified, and a missing report does not mean a path is clear.
