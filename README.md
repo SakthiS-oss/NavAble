@@ -35,7 +35,7 @@ npx expo start
 
 Scan the QR code with Expo Go. If campus Wi-Fi blocks connections between devices, start Expo with `npx expo start --tunnel` and set `API_BASE_URL` to an HTTPS ngrok URL forwarding to port 8000. Keep the backend running and allow inbound TCP port 8000 through Windows Firewall on your private network.
 
-The app has Navigate, Report, Slope, and Settings tabs. It asks for foreground location access at launch, saves mobility profile and cue preferences locally, and shows an offline banner when the API cannot be reached.
+The app has Navigate, Report, Slope, and Settings tabs. On Navigate, users can choose a preset mobility profile or describe route needs in their own words. The local recommendation matcher converts stated barriers into a custom route profile and returns an explanation; it does not call an external AI service, require an API key, or save the description. The app asks for foreground location access at launch, saves preset and cue preferences locally, and shows an offline banner when the API cannot be reached.
 
 For networks that block connections between devices, run `ngrok http 8000` in another PowerShell window and use its HTTPS forwarding URL in `mobile/config.js`. Start Expo with `npx expo start --tunnel` to tunnel the app connection separately.
 
@@ -64,4 +64,4 @@ The script updates matching ids in `data/hazards.json` and prints rejected rows.
 
 ## Main endpoints
 
-`GET /health`, `/places`, `/profiles`, `/hazards`, `/route`; `POST /route/custom`, `/report`, `/admin/reset`; and `DELETE /hazards/{id}`. Routes accept a saved place name or `lat,lon` for either endpoint.
+`GET /health`, `/places`, `/profiles`, `/hazards`, `/route`; `POST /route/custom`, `/route/recommend`, `/report`, `/admin/reset`; and `DELETE /hazards/{id}`. Routes accept a saved place name or `lat,lon` for either endpoint.
