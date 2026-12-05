@@ -1,7 +1,7 @@
 """Campus walking graph, hazard snapping, route comparison and spoken steps."""
 from __future__ import annotations
 from datetime import datetime, timezone
-from math import atan2, cos, degrees, radians, sin, sqrt
+from math import isfinite, atan2, cos, degrees, radians, sin, sqrt
 from pathlib import Path
 from collections import OrderedDict
 from threading import RLock
@@ -249,6 +249,14 @@ def steps(route_data):
 
 def compare(G,start,end,profile):
     global _SNAPPED,_SNAP_SOURCE
+    # Never silently relocate an off-campus GPS fix to the edge of our map.
+    for label, point in (("Starting location", start), ("Destination", end)):
+        if not all(isfinite(value) for value in point):
+            raise ValueError(f"{label} has invalid coordinates.")
+        nearest = nearest_node(G, *point)
+        node = G.nodes[nearest]
+        if haversine(*point, float(node["y"]), float(node["x"])) > 500:
+            raise ValueError(f"{label} is outside the supported UMD College Park walking map. Choose a location on campus.")
     if _SNAP_SOURCE is None:
         _SNAPPED=snap_hazards(G,_read_hazards());_SNAP_SOURCE=object()
     else:

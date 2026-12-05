@@ -1,0 +1,53 @@
+"""Explicit place searches via Photon, with bounded caching and request rate."""
+from collections import OrderedDict
+import json
+import os
+from threading import Lock
+from time import monotonic
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+_CACHE = OrderedDict()
+_LOCK = Lock()
+_LAST_REQUEST = 0.0
+
+
+class SearchRateLimited(Exception):
+    pass
+
+
+def search_places(query):
+    global _LAST_REQUEST
+    query = query.strip()
+    key = query.casefold()
+    # One process for the development backend; serialize upstream searches.
+    with _LOCK:
+        cached = _CACHE.get(key)
+        if cached and monotonic() - cached[0] < 3600:
+            _CACHE.move_to_end(key)
+            return cached[1]
+        if monotonic() - _LAST_REQUEST < 1:
+            raise SearchRateLimited('Please wait a second before searching again.')
+        _LAST_REQUEST = monotonic()
+        params = urlencode({'q': query, 'lat': 38.9869, 'lon': -76.9426, 'limit': 8, 'location_bias_scale': 0.1})
+        endpoint = os.environ.get('PHOTON_SEARCH_URL', 'https://photon.komoot.io/api/')
+        request = Request(f'{endpoint}?{params}', headers={'User-Agent': 'NavAble/1.0 (campus navigation prototype)'})
+        with urlopen(request, timeout=8) as response:
+            data = json.load(response)
+        results = []
+        for feature in data.get('features', []):
+            props = feature.get('properties', {})
+            coords = feature.get('geometry', {}).get('coordinates', [])
+            if len(coords) != 2:
+                continue
+            lon, lat = map(float, coords)
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                continue
+            address = ', '.join(str(props[k]) for k in ('housenumber', 'street', 'city', 'state') if props.get(k))
+            results.append({'id': f"{props.get('osm_type', '')}{props.get('osm_id', '')}:{lat},{lon}",
+                            'name': props.get('name') or address or query,
+                            'address': address, 'lat': lat, 'lon': lon})
+        _CACHE[key] = (monotonic(), results)
+        while len(_CACHE) > 128:
+            _CACHE.popitem(last=False)
+        return results
