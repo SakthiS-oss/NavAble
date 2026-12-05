@@ -48,19 +48,17 @@ flowchart LR
   API --> Graph[OSM campus walking graph]
   API --> Places[data/places.json]
   API --> Reports[data/hazards.json and photos]
-  Phone -. baseline preview only .-> Cache[mobile/precomputed_routes.json]
+  API --> Terrain[data/path_grades.json]
 ```
 
 ### Route request
 
-1. The phone chooses a start point, destination, and preset mobility profile, then requests `GET /route`.
-2. The backend resolves place names or coordinates, snaps them to the local graph, applies active hazard penalties for the chosen profile, and calculates a route and spoken steps.
-3. The phone draws the returned `profile_route.points` as the green line and the walking comparison as a dashed red line.
-4. The phone polls active reports every five seconds. If the report set changes while a route is displayed, it asks the backend for an updated route.
+1. Choose any mapped campus start and destination, using search, GPS, or presets.
+2. In Settings, describe your condition and mobility needs in one text box, then save. The description and interpreted preferences are stored on the phone and reused after reopening the app. Edit and save again whenever your needs change; unsaved text does not affect routing. A short interpretation summary explains what was recognized.
+3. The phone sends `POST /route/personalized`. `backend/routing.py` splits the nearest path at each endpoint and searches a directed NetworkX graph with personal restrictions and current reports. Hard restrictions exclude paths; preferences add costs.
+4. Start navigation to open a full-screen map with directions and estimated remaining distance/time, plus recenter, mute, and end-trip controls. The phone polls reports every five seconds and recalculates a displayed route when they change. During navigation it uses the latest location. If no route satisfies constraints, navigation stops.
 
-The backend warms shortest-path trees for saved destinations and preset profiles when it starts and the graph file is available. These trees live in **backend process memory**; restarting the backend rebuilds them.
-
-`mobile/precomputed_routes.json` is different: it is a checked-in mobile asset with 600 baseline routes (10 saved starts × 10 destinations × 6 presets). It contains routes computed without active hazards. The phone can draw one immediately when both endpoints are saved campus places, while it requests the live route. If that request fails, the saved path is preview-only: the app labels it as lacking live hazard updates and disables navigation. GPS starts, arbitrary map-picked starts, and typed custom needs require the live backend.
+Every origin uses live routing. Saved route previews are no longer consumed by the phone. Terrain estimates are loaded from `data/path_grades.json`; they are not verified sidewalk grades. Unassessed properties are shown explicitly, and excluding all unassessed paths may produce no route. See [data sources and limitations](DATA_SOURCES.md).
 
 ## Where to make changes
 
@@ -97,7 +95,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-Leave this terminal open. A successful startup with the graph present prints that routes are being precomputed and then reports the number of destination/profile combinations ready. If port 8000 is already occupied, stop the existing Uvicorn process with Ctrl+C in its terminal before starting another one; two backend copies cannot bind the same port.
+Leave this terminal open. A successful startup with the graph present prints that campus geometry and terrain estimates are ready. If port 8000 is already occupied, stop the existing Uvicorn process with Ctrl+C in its terminal before starting another one; two backend copies cannot bind the same port.
 
 Check the backend on the computer:
 
@@ -140,7 +138,9 @@ The MCP endpoint is `http://127.0.0.1:8001/mcp`. Its tools are `list_campus_plac
 
 ## Optional OpenAI interpretation
 
-The app works without an OpenAI key. With no `OPENAI_API_KEY`, typed route needs are mapped locally in `backend/profiles.py`. If the key is configured in the **backend process environment**, the backend uses OpenAI to classify the user’s stated needs into NavAble’s supported profile and barrier preferences; route calculation still happens locally.
+The phone interprets typed preferences locally in `backend/capabilities.py`, with explicit controls as the final authority. The legacy `/route/recommend` endpoint optionally uses OpenAI. Photo assessment uses `POST /report/assess` when `OPENAI_API_KEY` is configured in the backend environment. Set `OPENAI_VISION_MODEL` to an image-capable model available to your account (default `gpt-4.1`). Manual reports work without a key.
+
+Photo assessment sends a resized photo, with metadata removed, to OpenAI after the user taps the assessment button. It returns an unverified suggestion of type, severity, evidence, and uncertainty. The user reviews it before submission. It does not infer exact dimensions, slope, or universal wheelchair passability. The backend binds suggestions to the uploaded photo for 30 minutes. Camera inference has mocked tests; live model behavior requires a configured key and field evaluation.
 
 For a temporary PowerShell session, enter the key securely in the same window before starting Uvicorn:
 
@@ -162,6 +162,9 @@ Do not put the key in `mobile/config.js`, commit it, or send it to the phone. `.
 | `GET` | `/profiles` | Preset profile costs and speeds |
 | `GET` | `/hazards` | Active community reports |
 | `GET` | `/route?start=…&end=…&profile=…` | Live profile-aware route and walking comparison |
+| `POST` | `/route/personalized` | Route using explicit personal capabilities |
+| `POST` | `/capabilities/interpret` | Local draft preferences for user review |
+| `POST` | `/report/assess` | Optional photo barrier suggestion, without submitting a report |
 | `POST` | `/route/custom` | Route with explicit profile costs |
 | `POST` | `/route/recommend` | Interpret typed needs and calculate a local route |
 | `POST` | `/report` | Submit a multipart hazard report and optional photo |
@@ -176,7 +179,7 @@ For `/route`, `start` and `end` may be exact saved place names or `latitude,long
 - `data/places.json` is the source of truth for named places. Keep each record’s `name`, `lat`, and `lon` fields.
 - `data/hazards.json` stores reports submitted to this local backend. `data/hazards_seed.json` is restored by Reset demo data. Photos are written beneath `data/photos/`.
 - `data/umd_walk.graphml` is the campus graph used for routing. It is based on OpenStreetMap data.
-- `mobile/precomputed_routes.json` is a no-hazard fallback preview, not a live hazard-aware route database. Rebuild it after changing the graph, saved places, or preset profiles:
+- `mobile/precomputed_routes.json` is a legacy demo asset, no longer loaded by the phone. Its generator remains for legacy experiments:
 
   ```powershell
   .\.venv\Scripts\Activate.ps1
@@ -193,16 +196,17 @@ For `/route`, `start` and `end` may be exact saved place names or `latitude,long
 - The API currently has no user authentication. Use it only as a development/hackathon prototype on a trusted network, not as a public production service.
 - Route paths and place pins depend on OpenStreetMap coverage and the saved coordinates. Verify the intended entrances and conditions on the ground before relying on a route.
 - Reports are not independently verified, and a missing report does not mean a path is clear.
-- Do not silently present a baseline preview as hazard-checked navigation. The app keeps navigation disabled when only the saved fallback is available.
+- Do not present an unassessed path as verified accessible. The phone requires a live route before navigation.
 
 ## Working with Codex or another contributor
 
 There is no `AGENTS.md` in the repository yet, so this README is the shared project guide. Before changing code, check `git status` and read the file for the component being changed. Preserve local report data and API secrets. If an API response changes, update every client listed in the change table. Rebuild the route preview asset only when the graph, saved campus places, or preset profiles change.
 
-There is currently no automated test suite in the repository. Useful quick checks from the repository root are:
+Run the routing, report/photo, search, and GPS tests from the repository root:
 
 ```powershell
-python -m py_compile backend\app.py backend\graph.py backend\profiles.py
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
 cd mobile
 npx expo export --platform ios --output-dir "$env:TEMP\navable-ios-check"
 ```
@@ -212,7 +216,7 @@ For API behavior, run the backend and use the route example under **Run the back
 ## Suggested demo flow
 
 1. Start the backend and phone app; choose a saved start, destination, and mobility profile.
-2. Show the baseline preview, then the live hazard-aware route returned by the backend.
+2. Show the live route and its unassessed-condition warnings.
 3. Submit a clearly labeled rehearsal barrier report from the app or dashboard.
 4. Show the report appear and the route update for the selected profile.
 5. Explain which path changed, the extra time, and the report’s timestamp/source. Be clear that reports are community-submitted.
@@ -221,8 +225,8 @@ For API behavior, run the backend and use the route example under **Run the back
 
 In either the Start or Destination field, type a building, place, or address and tap its search button (or the keyboard Search key). Presets remain available immediately. Search results use their coordinates for both preset-profile and custom-needs routes; their names do not need to exist in `data/places.json`. Search is powered by [Photon](https://github.com/komoot/photon) and OpenStreetMap. Queries are sent only when submitted, through `GET /places/search?q=...`, with an eight-second upstream timeout, an hour-long bounded cache, and at most one new upstream request per second in this single-process prototype. Set `PHOTON_SEARCH_URL` on the backend to use another Photon instance. The public demo service has no availability guarantee and is intended for reasonable request volumes; use a dedicated instance before scaling.
 
-Place search can return locations anywhere, but hazard-aware routes still use the UMD walking graph. Origins or destinations more than 500 meters from any graph node are rejected with an explicit coverage error. Search does not extend routing coverage.
+Place search can return locations anywhere, but hazard-aware routes still use the UMD walking graph. Origins or destinations more than 80 meters from any mapped path are rejected with an explicit coverage error. Search does not extend routing coverage.
 
-**My location** reuses a device fix only when it is at most 30 seconds old with accuracy within 75 meters; otherwise it waits for a new fix using a GPS subscription that is removed after success or timeout. Concurrent location requests share the same acquisition. The Start section shows GPS status, accuracy, and location-specific errors. Both Find route and Recommend my route use the same location flow. API requests are canceled after 15 seconds, including stalled response bodies; hazard polls and route requests cannot overlap with others of the same kind. A request timeout identifies the backend address and endpoint without including GPS coordinates. If it persists, check the phone's Expo Go local-network permission and the address in Settings. Saved preset previews do not prove that the live backend is reachable.
+**My location** reuses a device fix only when it is at most 30 seconds old with accuracy within 75 meters; otherwise it waits for a new fix using a GPS subscription that is removed after success or timeout. Concurrent location requests share the same acquisition. The Start section shows GPS status, accuracy, and location-specific errors. Find route uses this location flow. API requests are canceled after 15 seconds, including stalled response bodies; hazard polls and route requests cannot overlap with others of the same kind. A request timeout identifies the backend address and endpoint without including GPS coordinates. If it persists, check the phone's Expo Go local-network permission and the address in Settings. Saved preset previews do not prove that the live backend is reachable.
 
 After backend changes, restart Uvicorn (or start it with `--reload` during development). After mobile changes, reload Expo Go.

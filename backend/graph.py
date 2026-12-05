@@ -248,28 +248,8 @@ def steps(route_data):
     return out
 
 def compare(G,start,end,profile):
-    global _SNAPPED,_SNAP_SOURCE
-    # Never silently relocate an off-campus GPS fix to the edge of our map.
-    for label, point in (("Starting location", start), ("Destination", end)):
-        if not all(isfinite(value) for value in point):
-            raise ValueError(f"{label} has invalid coordinates.")
-        nearest = nearest_node(G, *point)
-        node = G.nodes[nearest]
-        if haversine(*point, float(node["y"]), float(node["x"])) > 500:
-            raise ValueError(f"{label} is outside the supported UMD College Park walking map. Choose a location on campus.")
-    if _SNAP_SOURCE is None:
-        _SNAPPED=snap_hazards(G,_read_hazards());_SNAP_SOURCE=object()
-    else:
-        _SNAPPED=[h for h in _SNAPPED if _active(h)]
-    walking_profile={"speed":1.3,"multipliers":{}}
-    walking=route(G,start,end,walking_profile,_SNAPPED)
-    accessible=route(G,start,end,profile,_SNAPPED)
-    route_ids={h["id"] for h in accessible["hazards"]}
-    avoided=[h for h in walking["hazards"] if h["id"] not in route_ids]
-    accessible["steps"]=steps(accessible)
-    for result in (accessible,walking):
-        for key in ("_nodes","_route_hazards","_edge_info","_coords"):result.pop(key,None)
-    return {"walking":walking,"profile_route":accessible,"hazards_avoided":avoided,"extra_minutes":round(max(0,accessible["minutes"]-walking["minutes"]),1),"steps":accessible["steps"],"summary":("No accessible route found. " if accessible["blocked"] else "Accessible route ready. ")+f"{accessible['minutes']} minutes, {len(avoided)} hazards avoided.","hazards":[h for h in _read_hazards() if _active(h)]}
+    from backend.routing import plan
+    return plan(G,start,end,profile,_read_hazards())
 
 def _read_hazards():
     import json

@@ -1,40 +1,59 @@
 """NavAble FastAPI service."""
 from datetime import datetime, timedelta, timezone
 import os
+import math
+import logging
+from time import monotonic
 from pathlib import Path
 import json, uuid
+from threading import RLock
+from backend.capabilities import Capabilities, profile_with_capabilities, interpret_capabilities
+from backend.photo_assessment import assess, normalized_photo, lookup, AssessmentUnavailable
 from typing import Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from PIL import Image, UnidentifiedImageError
 from backend.search import search_places, SearchRateLimited
 from backend.profiles import HAZARD_TYPES, PROFILE_SETTINGS, OpenAIInterpretationError, custom_profile, recommend_profile, recommend_profile_openai
-from backend.graph import ROOT, GRAPH_FILE, load_graph, compare, refresh_hazards, warm_profile_routes, _active
+from backend.graph import ROOT, GRAPH_FILE, load_graph, compare, _active
 
 DATA=ROOT/"data"; HAZARDS=DATA/"hazards.json"; PLACES=DATA/"places.json"; SEED=DATA/"hazards_seed.json"
+_REPORT_LOCK=RLock()
 app=FastAPI(title="NavAble API",version="1.0.0")
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+app.add_middleware(GZipMiddleware,minimum_size=500)
 app.mount("/photos",StaticFiles(directory=DATA/"photos",check_dir=False),name="photos")
+
+@app.middleware("http")
+async def request_timing(request, call_next):
+    started=monotonic()
+    response=await call_next(request)
+    elapsed=(monotonic()-started)*1000
+    response.headers['Server-Timing']=f'app;dur={elapsed:.1f}'
+    if request.url.path == '/route/personalized':
+        ident=request.headers.get('x-navable-request-id','none')
+        ident=''.join(c for c in ident if c.isalnum() or c=='-')[:64]
+        logging.getLogger('uvicorn.error').info('Personalized route: request=%s status=%s elapsed_ms=%.0f', ident, response.status_code, elapsed)
+    return response
 
 @app.on_event("startup")
 def precompute_campus_walking_routes():
     if GRAPH_FILE.exists():
-        print("Precomputing routes to saved campus destinations for every preset profile...")
-        try:
-            snapped=refresh_hazards(read_json(HAZARDS,[]))
-            count=warm_profile_routes(read_json(PLACES,[]),PROFILE_SETTINGS,snapped)
-            print(f"Routes ready for {count} destination/profile combinations.")
-        except Exception as error:
-            print(f"Route precompute failed; routes will be calculated on demand: {error}")
+        from backend.routing import geometry, grades
+        geometry(load_graph()); grades()
+        print("Campus path geometry and directional terrain estimates ready.")
 
 def read_json(path, default):
     try:return json.loads(path.read_text(encoding="utf-8"))
     except (OSError,ValueError):return default
 def write_hazards(items):
-    HAZARDS.write_text(json.dumps(items,indent=2,ensure_ascii=False)+"\n",encoding="utf-8"); refresh_hazards(items)
+    with _REPORT_LOCK:
+        temporary=HAZARDS.with_suffix(".tmp")
+        temporary.write_text(json.dumps(items,indent=2,ensure_ascii=False,allow_nan=False)+"\n",encoding="utf-8")
+        temporary.replace(HAZARDS)
 def resolve(value):
     for p in read_json(PLACES,[]):
         if p["name"].casefold()==value.strip().casefold():return float(p["lat"]),float(p["lon"])
@@ -55,7 +74,7 @@ class RecommendedRoute(BaseModel):
     description:str=Field(min_length=2,max_length=500)
 
 @app.get("/health")
-def health():return {"ok":True}
+def health():return {"ok":True,"photo_ai_available":bool(os.environ.get("OPENAI_API_KEY"))}
 @app.get("/places")
 def places():return read_json(PLACES,[])
 @app.get("/places/search")
@@ -67,7 +86,7 @@ def place_search(q:str=Query(min_length=2,max_length=200)):
 @app.get("/profiles")
 def profiles():return PROFILE_SETTINGS
 @app.get("/hazards")
-def hazards():return [h for h in read_json(HAZARDS,[]) if _active(h)]
+def hazards():return [h for h in read_json(HAZARDS,[]) if _active(h) and h.get("source")!="seed"]
 @app.get("/route")
 def get_route(start:str,end:str,profile:str="walking"):
     if profile not in PROFILE_SETTINGS:raise HTTPException(400,detail=f"Unknown profile: {profile}")
@@ -104,29 +123,78 @@ def recommend_route(body:RecommendedRoute):
     except HTTPException:raise
     except ValueError as e:raise HTTPException(400,detail=str(e)) from e
     except Exception as e:raise HTTPException(503,detail=f"Routing unavailable: {e}") from e
+class PersonalizedRoute(BaseModel):
+    start:str
+    end:str
+    profile:str="walking"
+    capabilities:Capabilities
+    compact:bool=False
+    multipliers:dict | None=None
+
+class InterpretNeeds(BaseModel):
+    description:str=Field(min_length=2,max_length=500)
+    profile:str="walking"
+
+@app.post("/capabilities/interpret")
+def interpret_needs(body:InterpretNeeds):
+    if body.profile not in PROFILE_SETTINGS:raise HTTPException(400,detail="Unknown profile")
+    return interpret_capabilities(body.description,body.profile)
+
+@app.post("/route/personalized")
+def personalized_route(body:PersonalizedRoute):
+    if body.profile not in PROFILE_SETTINGS:raise HTTPException(400,detail="Unknown profile")
+    try:
+        base=PROFILE_SETTINGS[body.profile]
+        if body.multipliers is not None:base=custom_profile(body.multipliers,base['speed'])
+        profile=profile_with_capabilities(base,body.capabilities)
+        result=compare(load_graph(),resolve(body.start),resolve(body.end),profile)
+        if body.compact:
+            # The phone needs navigation geometry and warnings, not per-edge diagnostics.
+            for name in ('walking','profile_route'):
+                result[name]={k:v for k,v in result[name].items() if k not in ('terrain_profile','steps','hazards')}
+            result.pop('grade_source',None)
+            result.pop('excluded_reasons',None)
+        return result
+    except ValueError as error:raise HTTPException(400,detail=str(error)) from error
+
+@app.post("/report/assess")
+def assess_report(photo:UploadFile=File(...),description:str=Form("",max_length=2000)):
+    try:return assess(photo.file,description)
+    except ValueError as error:raise HTTPException(400,detail=str(error)) from error
+    except AssessmentUnavailable as error:raise HTTPException(503,detail=str(error)) from error
+
 @app.post("/report")
-async def report(lat:float=Form(...),lon:float=Form(...),hazard_type:str=Form(...),severity:int=Form(...),wheelchair_passable:bool=Form(...),description:str=Form(""),measured_slope_pct:Optional[float]=Form(None),expires_in_hours:Optional[float]=Form(None),source:str=Form("app"),photo:Optional[UploadFile]=File(None)):
+def report(lat:float=Form(...),lon:float=Form(...),hazard_type:str=Form(...),severity:int=Form(...),wheelchair_passable:bool=Form(...),description:str=Form(""),measured_slope_pct:Optional[float]=Form(None),expires_in_hours:Optional[float]=Form(None),source:str=Form("app"),assessment_id:Optional[str]=Form(None),clear_width_m:Optional[float]=Form(None),path_closed:bool=Form(False),photo:Optional[UploadFile]=File(None)):
     if not -90<=lat<=90 or not -180<=lon<=180:raise HTTPException(400,detail="Coordinates are out of range")
     if hazard_type not in HAZARD_TYPES:raise HTTPException(400,detail=f"Unknown hazard type: {hazard_type}")
     if not 1<=severity<=5:raise HTTPException(400,detail="Severity must be between 1 and 5")
-    if expires_in_hours is not None and expires_in_hours<=0:raise HTTPException(400,detail="Expiry must be positive")
+    if expires_in_hours is not None and (not math.isfinite(expires_in_hours) or not 0<expires_in_hours<=8760):raise HTTPException(400,detail="Expiry must be positive and at most one year")
+    if measured_slope_pct is not None and (not math.isfinite(measured_slope_pct) or not -100<=measured_slope_pct<=100):raise HTTPException(400,detail="Slope must be finite and between -100 and 100 percent")
     if source not in ("app","web","plugin","seed"):raise HTTPException(400,detail="Unknown source")
-    items=read_json(HAZARDS,[]); ident="h_"+uuid.uuid4().hex[:10]; photo_path=None
+    if clear_width_m is not None and not 0<clear_width_m<=5:raise HTTPException(400,detail="Clear width must be between 0 and 5 meters")
+    ident="h_"+uuid.uuid4().hex[:10]; photo_path=None
+    assessment=None
     if photo and photo.filename:
-        target=DATA/"photos"/(ident+".jpg"); target.parent.mkdir(parents=True,exist_ok=True)
+        target=DATA/"photos"/(ident+".jpg");target.parent.mkdir(parents=True,exist_ok=True)
         try:
-            im=Image.open(photo.file); im.load(); im.thumbnail((1280,1280))
-            if im.mode!="RGB":im=im.convert("RGB")
-            im.save(target,"JPEG",quality=88,optimize=True); photo_path="photos/"+target.name
-        except (UnidentifiedImageError,OSError,ValueError) as e:raise HTTPException(400,detail="Photo must be a valid image") from e
+            image,digest=normalized_photo(photo.file)
+            if assessment_id:assessment=lookup(assessment_id,digest)
+            target.write_bytes(image);photo_path="photos/"+target.name
+        except ValueError as error:raise HTTPException(400,detail=str(error)) from error
+    elif assessment_id:raise HTTPException(400,detail="The assessed photo must be attached")
     now=datetime.now(timezone.utc)
     item={"id":ident,"lat":lat,"lon":lon,"hazard_type":hazard_type,"severity":severity,"wheelchair_passable":wheelchair_passable,"description":description,"photo":photo_path,"measured_slope_pct":measured_slope_pct,"source":source,"reported_at":now.isoformat(timespec="seconds"),"expires_at":(now+timedelta(hours=expires_in_hours)).isoformat(timespec="seconds") if expires_in_hours else None}
-    items.append(item);write_hazards(items);return item
+    item.update({"assessment":assessment,"clear_width_m":clear_width_m,"path_closed":path_closed,"verification":"community_report"})
+    with _REPORT_LOCK:
+        items=read_json(HAZARDS,[]);items.append(item);write_hazards(items)
+    return item
 @app.delete("/hazards/{hazard_id}")
 def delete_hazard(hazard_id:str):
-    items=read_json(HAZARDS,[]); filtered=[h for h in items if h.get("id")!=hazard_id]
-    if len(filtered)==len(items):raise HTTPException(404,detail="Hazard not found")
-    write_hazards(filtered);return {"deleted":hazard_id}
+    with _REPORT_LOCK:
+        items=read_json(HAZARDS,[]); filtered=[h for h in items if h.get("id")!=hazard_id]
+        if len(filtered)==len(items):raise HTTPException(404,detail="Hazard not found")
+        write_hazards(filtered)
+    return {"deleted":hazard_id}
 @app.post("/admin/reset")
 def reset():
     items=read_json(SEED,[]);write_hazards(items);return {"ok":True,"hazards":items}

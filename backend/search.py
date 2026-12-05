@@ -35,6 +35,7 @@ def search_places(query):
         with urlopen(request, timeout=8) as response:
             data = json.load(response)
         results = []
+        seen = set()
         for feature in data.get('features', []):
             props = feature.get('properties', {})
             coords = feature.get('geometry', {}).get('coordinates', [])
@@ -44,7 +45,10 @@ def search_places(query):
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 continue
             address = ', '.join(str(props[k]) for k in ('housenumber', 'street', 'city', 'state') if props.get(k))
-            results.append({'id': f"{props.get('osm_type', '')}{props.get('osm_id', '')}:{lat},{lon}",
+            ident = f"{props.get('osm_type', '')}{props.get('osm_id', '')}:{lat},{lon}"
+            if ident in seen: continue
+            seen.add(ident)
+            results.append({'id': ident,
                             'name': props.get('name') or address or query,
                             'address': address, 'lat': lat, 'lon': lon})
         _CACHE[key] = (monotonic(), results)
