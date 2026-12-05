@@ -261,7 +261,7 @@ def compare(G,start,end,profile):
     accessible["steps"]=steps(accessible)
     for result in (accessible,walking):
         for key in ("_nodes","_route_hazards","_edge_info","_coords"):result.pop(key,None)
-    return {"walking":walking,"profile_route":accessible,"hazards_avoided":avoided,"extra_minutes":round(max(0,accessible["minutes"]-walking["minutes"]),1),"steps":accessible["steps"],"summary":("No accessible route found. " if accessible["blocked"] else "Accessible route ready. ")+f"{accessible['minutes']} minutes, {len(avoided)} hazards avoided.","hazards":_read_hazards()}
+    return {"walking":walking,"profile_route":accessible,"hazards_avoided":avoided,"extra_minutes":round(max(0,accessible["minutes"]-walking["minutes"]),1),"steps":accessible["steps"],"summary":("No accessible route found. " if accessible["blocked"] else "Accessible route ready. ")+f"{accessible['minutes']} minutes, {len(avoided)} hazards avoided.","hazards":[h for h in _read_hazards() if _active(h)]}
 
 def _read_hazards():
     import json
