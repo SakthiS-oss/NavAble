@@ -20,7 +20,8 @@ def search_places(query):
     global _LAST_REQUEST
     query = query.strip()
     key = query.casefold()
-    # One process for the development backend; serialize upstream searches.
+    # Protect only the cache and rate-limit bookkeeping. Never hold this lock
+    # across the upstream request: a slow geocoder must not block other searches.
     with _LOCK:
         cached = _CACHE.get(key)
         if cached and monotonic() - cached[0] < 3600:
@@ -29,11 +30,11 @@ def search_places(query):
         if monotonic() - _LAST_REQUEST < 1:
             raise SearchRateLimited('Please wait a second before searching again.')
         _LAST_REQUEST = monotonic()
-        params = urlencode({'q': query, 'lat': 38.9869, 'lon': -76.9426, 'limit': 8, 'location_bias_scale': 0.1})
-        endpoint = os.environ.get('PHOTON_SEARCH_URL', 'https://photon.komoot.io/api/')
-        request = Request(f'{endpoint}?{params}', headers={'User-Agent': 'NavAble/1.0 (campus navigation prototype)'})
-        with urlopen(request, timeout=8) as response:
-            data = json.load(response)
+    params = urlencode({'q': query, 'lat': 38.9869, 'lon': -76.9426, 'limit': 8, 'location_bias_scale': 0.1})
+    endpoint = os.environ.get('PHOTON_SEARCH_URL', 'https://photon.komoot.io/api/')
+    request = Request(f'{endpoint}?{params}', headers={'User-Agent': 'NavAble/1.0 (campus navigation prototype)'})
+    with urlopen(request, timeout=8) as response:
+        data = json.load(response)
         results = []
         seen = set()
         for feature in data.get('features', []):
@@ -51,7 +52,8 @@ def search_places(query):
             results.append({'id': ident,
                             'name': props.get('name') or address or query,
                             'address': address, 'lat': lat, 'lon': lon})
+    with _LOCK:
         _CACHE[key] = (monotonic(), results)
         while len(_CACHE) > 128:
             _CACHE.popitem(last=False)
-        return results
+    return results

@@ -88,7 +88,9 @@ function App(){
   if(!mobilityNeeds.trim()||recommending)return;setRecommending(true);setProfileMessage('');
   const description=mobilityNeeds.trim();
   try{
-   const draft=await api('/capabilities/interpret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({description,profile:'walking'})});
+   // OpenAI interpretation can take longer than ordinary API reads. The backend
+   // OpenAI call has a 25-second timeout, so leave room for its response here.
+   const draft=await api('/capabilities/interpret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({description,profile:'walking'})},35000);
    const stored={...draft,description};await AsyncStorage.setItem(PROFILE_KEY,JSON.stringify(stored));
    setProfile('walking');setSavedNeeds(description);setInterpretedMultipliers(draft.multipliers);changeCapabilities(draft.capabilities);setInterpretation(stored);setProfileMessage('Profile saved on this phone. It will be used for your routes.');
   }catch(error){setProfileMessage(`Could not save profile: ${error.message}`);}finally{setRecommending(false);}
