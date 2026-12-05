@@ -1,17 +1,49 @@
 # NavAble
 
-NavAble routes people across the University of Maryland, College Park campus while accounting for access barriers. It uses a local OpenStreetMap walking graph and JSON hazard reports. The service does not call an LLM or a paid routing API.
+**Live, personalized accessible routing for the University of Maryland, College Park.** NavAble combines a campus walking map, mobility preferences, and recent community reports about access barriers. When a new report arrives, the phone app refreshes the route so people can make a more informed choice.
 
-## Requirements
+> NavAble is a prototype. Map data and community reports may be incomplete or out of date. Confirm conditions and choose a route that works for you.
 
-- Windows 11 and PowerShell 5.1
-- Python 3.12
-- Node.js LTS and npm for the Expo Go app
-- A phone and development computer on the same Wi-Fi, or Expo tunnel plus a reachable backend URL
+## What NavAble does
 
-## Backend
+### Phone app
 
-From the repository root in PowerShell:
+- **Find a route:** Choose your current location or a campus place, then pick a destination from suggested campus locations.
+- **Personalize it:** Select a preset mobility profile or describe the route features that matter to you in your own words.
+- **Use OpenAI optionally:** If the backend has `OPENAI_API_KEY`, OpenAI turns the description into a bounded set of NavAble route preferences. NavAble then computes the route on its local graph. Without the key, NavAble uses its local text matcher.
+- **Navigate step by step:** View the route on the map, read route steps, and use spoken directions and vibration cues.
+- **See live reports:** While a route is open, the app checks for new reports every five seconds and recalculates when the report set changes.
+- **Report a barrier:** Submit the current location, barrier type, severity, wheelchair passability, optional description/photo, and optional expiry.
+- **Adjust settings:** Save a preset profile and choose whether spoken directions and vibration cues are enabled.
+
+The standalone phone-based slope meter was removed. **Steep slope remains a report type and route preference.**
+
+### Web dashboard
+
+Open the dashboard to view report markers, compare a walking route with a profile-aware route, and add a barrier report by selecting a point on the map. The dashboard refreshes report markers every five seconds.
+
+### ChatGPT MCP plugin
+
+The optional, read-only MCP server gives ChatGPT on the web three NavAble tools:
+
+- `list_campus_places` — list routable campus destinations.
+- `get_live_hazards` — retrieve recent reports, with filters for age, type, and severity.
+- `recommend_accessible_route` — interpret stated route needs when OpenAI is configured, then request a locally calculated route.
+
+The plugin reads from the NavAble backend. It is not embedded in the phone app, and connecting it to ChatGPT does not require a separate OpenAI API key. Custom MCP connections are used in ChatGPT on the web; account and workspace permissions may apply.
+
+## How it works
+
+- **Routing:** A local OpenStreetMap walking graph and NavAble profile costs choose the route. Route calculation does not call an external routing service.
+- **Reports:** User-submitted reports are stored in `data/hazards.json`, with timestamps and optional expiry. They are community reports, not an official UMD feed.
+- **AI:** OpenAI is optional and only interprets the typed route-needs description into supported profile and barrier preferences. The route is still calculated locally. When enabled, that description is sent to OpenAI; do not enter names or unnecessary medical details. The API key stays on the backend.
+- **Privacy:** Preset profiles and cue preferences are saved locally on the phone. Location is used to find routes and attach a report to the place where it was submitted.
+
+## Run locally
+
+### 1. Start the backend
+
+In PowerShell, from the repository root:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -20,12 +52,13 @@ python -m pip install -r requirements.txt
 python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-The first route request downloads the OSM walking network around UMD and saves `data/umd_walk.graphml`; later starts use the cached graph. Keep this graph in the repository when sharing the project. API docs are at `http://localhost:8000/docs`; health check is `http://localhost:8000/health`.
+The first route request downloads the UMD-area walking graph and caches it as `data/umd_walk.graphml`. Keep the backend running. API documentation is at <http://localhost:8000/docs>; health check is <http://localhost:8000/health>.
 
-## Phone app (Expo Go)
+### 2. Start the phone app
 
-1. Edit `mobile/config.js` and set `API_BASE_URL` to the computer's LAN IPv4 address, for example `http://192.168.1.25:8000`. Do not use `localhost` on a phone.
-2. In another PowerShell window:
+Set `API_BASE_URL` in `mobile/config.js` to an address the phone can reach. For a phone on the same Wi-Fi, use the computer's LAN IPv4 address, for example `http://192.168.1.25:8000`—not `localhost`.
+
+In a second PowerShell window:
 
 ```powershell
 cd mobile
@@ -33,52 +66,15 @@ npm install
 npx expo start
 ```
 
-Scan the QR code with Expo Go. If campus Wi-Fi blocks connections between devices, start Expo with `npx expo start --tunnel` and set `API_BASE_URL` to an HTTPS ngrok URL forwarding to port 8000. Keep the backend running and allow inbound TCP port 8000 through Windows Firewall on your private network.
+Install Expo Go on the phone and scan the QR code. If Expo's development connection needs a tunnel, start it with `npx expo start --tunnel`. Expo's tunnel and the backend connection are separate: a phone on another network also needs a reachable backend URL, such as an HTTPS tunnel forwarding to port 8000. Allow port 8000 through Windows Firewall on a private network when using a LAN address.
 
-The app has Navigate, Report, and Settings tabs. On Navigate, users can choose a preset mobility profile or describe route needs in their own words. The recommendation endpoint uses OpenAI to interpret free-text route needs when `OPENAI_API_KEY` is set on the backend, then NavAble calculates the route locally from its campus graph and active reports. Without a key, the existing local matcher is used. The free-text description is sent to OpenAI when enabled; ask users not to include names or unnecessary medical details. The API key must stay on the backend and must never be put in the mobile app. While a route is open, the app checks for new reports every five seconds and recalculates when the active report set changes. The app asks for foreground location access at launch, saves preset and cue preferences locally, and shows an offline banner when the API cannot be reached.
+### 3. Open the web dashboard (optional)
 
-For networks that block connections between devices, run `ngrok http 8000` in another PowerShell window and use its HTTPS forwarding URL in `mobile/config.js`. Start Expo with `npx expo start --tunnel` to tunnel the app connection separately.
+With the backend running, open <http://localhost:8000/> on the computer. The map uses Leaflet and OpenStreetMap tiles from public CDNs.
 
-## Web dashboard
+## Optional: enable OpenAI interpretation
 
-Open `http://localhost:8000/` while the backend is running. The dashboard uses Leaflet and OpenStreetMap tiles from their public CDNs, refreshes hazard markers every five seconds, compares routes, and can submit a report by clicking the map. The Reset demo data button restores `data/hazards_seed.json` after an in-page confirmation.
-
-## Data and demo notes
-
-- Hazard records are stored in `data/hazards.json`; photos are resized to at most 1280 px and stored under `data/photos/`.
-- `data/places.json` includes 10 suggested campus destinations. Their coordinates are starting map pins; verify each pin on the map and adjust it to the intended entrance before relying on a route.
-- Expiring temporary reports are ignored by route calculations.
-- Mobility costs and walking speeds are centralized in `backend/profiles.py`.
-- Reset the local list with `Invoke-RestMethod -Method Post http://localhost:8000/admin/reset`.
-- OSM and campus access data are approximate. Confirm the route and reported conditions on site.
-
-## Photo labeling helper
-
-Use `scripts/LABEL_PROMPT.md` with hazard photos in ChatGPT, save the returned JSON array to a file, then run:
-
-```powershell
-python scripts/relabel.py .\labels.json
-```
-
-The script updates matching ids in `data/hazards.json` and prints rejected rows. It does not make an API call.
-
-## ChatGPT plugin (MCP)
-
-NavAble exposes a read-only MCP plugin at `http://127.0.0.1:8001/mcp`. It provides `list_campus_places`, `get_live_hazards`, and `recommend_accessible_route`; the latter two read the current local API data and include report timestamps or route reasoning. No MCP package is required. OpenAI API use is optional and configured server-side through `OPENAI_API_KEY`; the MCP plugin itself does not need a separate key. User reports are community submissions, not an official live UMD feed.
-
-To connect it in ChatGPT on the web, keep the NavAble backend running on port 8000, then start the plugin in a second PowerShell window:
-
-```powershell
-cd C:\Users\sakth\Downloads\navable
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn plugin.mcp_server:app --host 127.0.0.1 --port 8001
-```
-
-In ChatGPT, choose **Plugins → Add custom MCP server**, select a Secure MCP Tunnel to local port `8001`, and use the tunnel URL ending in `/mcp`. Only the plugin's read-only routes are exposed through this tunnel. For example, ask: “Check NavAble reports from the last 15 minutes, then recommend a route from McKeldin Library to Iribe Center for someone who uses a wheelchair and needs to avoid stairs. Include report times and any limitations.” Custom MCP connections in ChatGPT are currently web-only; the NavAble phone app continues to use the REST API directly.
-
-### Optional OpenAI interpretation
-
-No additional Python package is required. In the same PowerShell window used to start the backend, set `OPENAI_API_KEY` before starting Uvicorn. For an interactive secure prompt that avoids putting the key in shell history:
+No extra Python package is required. In the PowerShell window where you will start the backend, enter the key through a secure prompt, then start Uvicorn in that same window:
 
 ```powershell
 $secureKey = Read-Host "OpenAI API key" -AsSecureString
@@ -87,8 +83,46 @@ try { $env:OPENAI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($
 python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-The app sends only the typed route-needs description to the OpenAI Responses API for structured preference extraction. NavAble validates those preferences and performs the actual route calculation locally. Set `OPENAI_MODEL` to override the default model. If OpenAI is unavailable or the key is invalid, the recommendation endpoint returns an error rather than silently claiming an AI recommendation. OpenAI API usage may incur charges separate from a ChatGPT subscription. Never commit a key; `.env` is git-ignored, but this setup reads the key directly from the process environment.
+Optionally set `OPENAI_MODEL` to override the default model. If OpenAI is enabled but unavailable or the key is invalid, the recommendation endpoint reports an error instead of pretending an AI interpretation succeeded. API usage may be billed separately from a ChatGPT subscription. Never put the key in the phone app or commit it to GitHub.
 
-## Main endpoints
+## Optional: connect the MCP plugin to ChatGPT
 
-`GET /health`, `/places`, `/profiles`, `/hazards`, `/route`; `POST /route/custom`, `/route/recommend`, `/report`, `/admin/reset`; and `DELETE /hazards/{id}`. Routes accept a saved place name or `lat,lon` for either endpoint. The MCP plugin endpoint is `POST /mcp` on port 8001.
+Run the backend on port 8000. In another PowerShell window, start the plugin server:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn plugin.mcp_server:app --host 127.0.0.1 --port 8001
+```
+
+The MCP endpoint is `http://127.0.0.1:8001/mcp`. To use it from ChatGPT, connect through an available Secure MCP Tunnel and use the resulting MCP URL ending in `/mcp`. The tunnel and ChatGPT connection must remain available while using the plugin. Ask ChatGPT to list places, check recent reports, or recommend a route. The recommendation uses OpenAI for interpreting needs only if `OPENAI_API_KEY` is configured on the NavAble backend.
+
+## Demo flow
+
+1. Start the backend and phone app; choose a campus start and destination.
+2. Show the current profile-aware route and the reports visible to NavAble.
+3. Submit a real barrier report that affects the route, or clearly label a rehearsal report as a test.
+4. Show the second phone refresh the report and recalculate. Point out the report timestamp, route change, and added travel time.
+5. Explain that reports are community-submitted and may need verification.
+
+## Data and limitations
+
+- Suggested places are in `data/places.json`. Verify their map pins and intended entrances before relying on them.
+- Active reports are in `data/hazards.json`; photos are resized to at most 1280 px and stored under `data/photos/`.
+- Temporary reports with expired timestamps are excluded from routing. The web dashboard's Reset demo data button restores `data/hazards_seed.json` after confirmation; the API equivalent is `Invoke-RestMethod -Method Post http://localhost:8000/admin/reset`.
+- Campus map data is approximate. NavAble is not an emergency service and cannot guarantee a route is accessible in current conditions.
+
+## API overview
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Backend health |
+| `GET` | `/places`, `/profiles`, `/hazards` | Destinations, routing profiles, active reports |
+| `GET` | `/route` | Route for a named preset profile |
+| `POST` | `/route/custom` | Route with explicit profile costs |
+| `POST` | `/route/recommend` | Interpret free-text preferences and calculate a route |
+| `POST` | `/report` | Submit a barrier report |
+| `DELETE` | `/hazards/{hazard_id}` | Delete a report |
+| `POST` | `/admin/reset` | Restore the local seed report data |
+| `POST` | `:8001/mcp` | MCP JSON-RPC endpoint for ChatGPT tools |
+
+Routes accept a saved place name or `latitude,longitude` coordinates for start and end.
