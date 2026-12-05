@@ -1,0 +1,67 @@
+# NavAble
+
+NavAble routes people across the University of Maryland, College Park campus while accounting for access barriers. It uses a local OpenStreetMap walking graph and JSON hazard reports. The service does not call an LLM or a paid routing API.
+
+## Requirements
+
+- Windows 11 and PowerShell 5.1
+- Python 3.12
+- Node.js LTS and npm for the Expo Go app
+- A phone and development computer on the same Wi-Fi, or Expo tunnel plus a reachable backend URL
+
+## Backend
+
+From the repository root in PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
+```
+
+The first route request downloads the OSM walking network around UMD and saves `data/umd_walk.graphml`; later starts use the cached graph. Keep this graph in the repository when sharing the project. API docs are at `http://localhost:8000/docs`; health check is `http://localhost:8000/health`.
+
+## Phone app (Expo Go)
+
+1. Edit `mobile/config.js` and set `API_BASE_URL` to the computer's LAN IPv4 address, for example `http://192.168.1.25:8000`. Do not use `localhost` on a phone.
+2. In another PowerShell window:
+
+```powershell
+cd mobile
+npm install
+npx expo start
+```
+
+Scan the QR code with Expo Go. If campus Wi-Fi blocks connections between devices, start Expo with `npx expo start --tunnel` and set `API_BASE_URL` to an HTTPS ngrok URL forwarding to port 8000. Keep the backend running and allow inbound TCP port 8000 through Windows Firewall on your private network.
+
+The app has Navigate, Report, Slope, and Settings tabs. It asks for foreground location access at launch, saves mobility profile and cue preferences locally, and shows an offline banner when the API cannot be reached.
+
+For networks that block connections between devices, run `ngrok http 8000` in another PowerShell window and use its HTTPS forwarding URL in `mobile/config.js`. Start Expo with `npx expo start --tunnel` to tunnel the app connection separately.
+
+## Web dashboard
+
+Open `http://localhost:8000/` while the backend is running. The dashboard uses Leaflet and OpenStreetMap tiles from their public CDNs, refreshes hazard markers every five seconds, compares routes, and can submit a report by clicking the map. The Reset demo data button restores `data/hazards_seed.json` after an in-page confirmation.
+
+## Data and demo notes
+
+- Hazard records are stored in `data/hazards.json`; photos are resized to at most 1280 px and stored under `data/photos/`.
+- `data/places.json` includes 10 suggested campus destinations. Their coordinates are starting map pins; verify each pin on the map and adjust it to the intended entrance before relying on a route.
+- Expiring temporary reports are ignored by route calculations.
+- Mobility costs and walking speeds are centralized in `backend/profiles.py`.
+- Reset the local list with `Invoke-RestMethod -Method Post http://localhost:8000/admin/reset`.
+- OSM and campus access data are approximate. Confirm the route and reported conditions on site.
+
+## Photo labeling helper
+
+Use `scripts/LABEL_PROMPT.md` with hazard photos in ChatGPT, save the returned JSON array to a file, then run:
+
+```powershell
+python scripts/relabel.py .\labels.json
+```
+
+The script updates matching ids in `data/hazards.json` and prints rejected rows. It does not make an API call.
+
+## Main endpoints
+
+`GET /health`, `/places`, `/profiles`, `/hazards`, `/route`; `POST /route/custom`, `/report`, `/admin/reset`; and `DELETE /hazards/{id}`. Routes accept a saved place name or `lat,lon` for either endpoint.

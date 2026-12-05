@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "NavAble",
+    "slug": "navable",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {"supportsTablet": true, "infoPlist": {"NSLocationWhenInUseUsageDescription": "NavAble uses your location to start and update accessible campus routes.", "NSCameraUsageDescription": "NavAble uses the camera to document campus access barriers."}},
+    "android": {"permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "CAMERA"]},
+    "plugins": ["expo-location", ["expo-image-picker", {"cameraPermission": "NavAble uses the camera to photograph access barriers."}]]
+  }
+}

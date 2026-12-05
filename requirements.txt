@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+osmnx
+networkx
+pillow
+python-multipart
