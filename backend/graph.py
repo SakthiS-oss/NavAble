@@ -18,7 +18,9 @@ _SNAPPED = []
 _SNAP_SOURCE = None
 _ROUTE_GRAPH_CACHE = OrderedDict()
 _ROUTE_GRAPH_CACHE_LOCK = RLock()
-_ROUTE_GRAPH_CACHE_LIMIT = 4
+_ROUTE_GRAPH_CACHE_LIMIT = 8
+_PROFILE_TREE_CACHE = OrderedDict()
+_PROFILE_TREE_CACHE_LIMIT = 128
 
 def haversine(lat1, lon1, lat2, lon2):
     r=6371000; p1,p2=radians(lat1),radians(lat2); dp=radians(lat2-lat1); dl=radians(lon2-lon1)
@@ -99,7 +101,7 @@ def _edge_data(G,u,v,key=None):
     if G.is_multigraph(): return data[key] if key in data else min(data.values(),key=lambda d:float(d.get("length",0)))
     return data
 
-def _route_nodes(G,start,end,profile,hazards,avoid_blocks=False):
+def _route_graph(G,profile,hazards,avoid_blocks=False):
     profile_key=tuple(sorted(profile["multipliers"].items()))
     hazard_key=tuple(sorted((str(h.get("id","")),str(h.get("hazard_type","")),float(h.get("severity",1)),bool(h.get("wheelchair_passable",False)),tuple(str(node) for node in (h.get("_edge") or ()))) for h in hazards))
     cache_key=(id(G),profile_key,hazard_key,avoid_blocks)
@@ -127,7 +129,59 @@ def _route_nodes(G,start,end,profile,hazards,avoid_blocks=False):
             else:
                 H=existing
                 _ROUTE_GRAPH_CACHE.move_to_end(cache_key)
-    try: nodes=nx.shortest_path(H,nearest_node(G,*start),nearest_node(G,*end),weight="cost")
+    return H
+
+
+def _profile_tree(G,target,profile,hazards):
+    """Return next-hop routes to target for one mobility profile and hazard snapshot."""
+    if all(value==0 for value in profile["multipliers"].values()): hazards=[]
+    profile_key=tuple(sorted(profile["multipliers"].items()))
+    hazard_key=tuple(sorted((str(h.get("id","")),str(h.get("hazard_type","")),float(h.get("severity",1)),bool(h.get("wheelchair_passable",False)),tuple(str(node) for node in (h.get("_edge") or ()))) for h in hazards))
+    key=(id(G),target,profile_key,hazard_key)
+    with _ROUTE_GRAPH_CACHE_LOCK:
+        parent=_PROFILE_TREE_CACHE.get(key)
+        if parent is not None:
+            _PROFILE_TREE_CACHE.move_to_end(key)
+            return parent
+    H=_route_graph(G,profile,hazards)
+    predecessors,_=nx.dijkstra_predecessor_and_distance(H,target,weight="cost")
+    parent={node:previous[0] for node,previous in predecessors.items() if previous}
+    with _ROUTE_GRAPH_CACHE_LOCK:
+        _PROFILE_TREE_CACHE[key]=parent
+        while len(_PROFILE_TREE_CACHE)>_PROFILE_TREE_CACHE_LIMIT:
+            _PROFILE_TREE_CACHE.popitem(last=False)
+    return parent
+
+
+def warm_profile_routes(places,profiles,hazards=None):
+    """Precompute destination trees for every saved place and preset profile."""
+    G=load_graph()
+    hazards=hazards if hazards is not None else _SNAPPED
+    targets=set()
+    for place in places:
+        try: targets.add(nearest_node(G,float(place["lat"]),float(place["lon"])))
+        except (KeyError,TypeError,ValueError): continue
+    for profile in profiles.values():
+        for target in targets: _profile_tree(G,target,profile,hazards)
+    return len(targets)*len(profiles)
+
+
+def warm_walking_routes(places):
+    """Compatibility wrapper for warming walking routes."""
+    return warm_profile_routes(places,{"walking":{"speed":1.3,"multipliers":{}}},[])
+
+def _route_nodes(G,start,end,profile,hazards,avoid_blocks=False):
+    is_walking=all(value==0 for value in profile["multipliers"].values())
+    route_hazards=[] if is_walking else hazards
+    H=_route_graph(G,profile,route_hazards,avoid_blocks)
+    try:
+        origin=nearest_node(G,*start); target=nearest_node(G,*end)
+        parents=_profile_tree(G,target,profile,route_hazards)
+        nodes=[origin]
+        while nodes[-1]!=target:
+            next_node=parents.get(nodes[-1])
+            if next_node is None or len(nodes)>len(G): return [],0,False,{}
+            nodes.append(next_node)
     except (nx.NetworkXNoPath,nx.NodeNotFound): return [],0,False,{}
     length=sum(float(H[a][b]["length"]) for a,b in zip(nodes,nodes[1:]))
     edge_map={(a,b):H[a][b]["data"] for a,b in zip(nodes,nodes[1:])}

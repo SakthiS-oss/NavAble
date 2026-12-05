@@ -11,12 +11,23 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
 from backend.profiles import HAZARD_TYPES, PROFILE_SETTINGS, OpenAIInterpretationError, custom_profile, recommend_profile, recommend_profile_openai
-from backend.graph import ROOT, load_graph, compare, refresh_hazards, _active
+from backend.graph import ROOT, GRAPH_FILE, load_graph, compare, refresh_hazards, warm_profile_routes, _active
 
 DATA=ROOT/"data"; HAZARDS=DATA/"hazards.json"; PLACES=DATA/"places.json"; SEED=DATA/"hazards_seed.json"
 app=FastAPI(title="NavAble API",version="1.0.0")
 app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 app.mount("/photos",StaticFiles(directory=DATA/"photos",check_dir=False),name="photos")
+
+@app.on_event("startup")
+def precompute_campus_walking_routes():
+    if GRAPH_FILE.exists():
+        print("Precomputing routes to saved campus destinations for every preset profile...")
+        try:
+            snapped=refresh_hazards(read_json(HAZARDS,[]))
+            count=warm_profile_routes(read_json(PLACES,[]),PROFILE_SETTINGS,snapped)
+            print(f"Routes ready for {count} destination/profile combinations.")
+        except Exception as error:
+            print(f"Route precompute failed; routes will be calculated on demand: {error}")
 
 def read_json(path, default):
     try:return json.loads(path.read_text(encoding="utf-8"))

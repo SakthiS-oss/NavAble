@@ -34,7 +34,7 @@ The plugin reads from the NavAble backend. It is not embedded in the phone app, 
 
 ## How it works
 
-- **Routing:** A local OpenStreetMap walking graph and NavAble profile costs choose the route. Route calculation does not call an external routing service.
+- **Routing:** A local OpenStreetMap walking graph and NavAble profile costs choose the route. Route calculation does not call an external routing service. When the graph cache exists, backend startup precomputes shortest-path trees for every saved campus destination and preset mobility profile, using the current hazard data. This makes routes fast from any snapped campus start point after startup; newly reported hazards use a fresh route tree when needed.
 - **Reports:** User-submitted reports are stored in `data/hazards.json`, with timestamps and optional expiry. They are community reports, not an official UMD feed.
 - **AI:** OpenAI is optional and only interprets the typed route-needs description into supported profile and barrier preferences. The route is still calculated locally. When enabled, that description is sent to OpenAI; do not enter names or unnecessary medical details. The API key stays on the backend.
 - **Privacy:** Preset profiles and cue preferences are saved locally on the phone. Location is used to find routes and attach a report to the place where it was submitted.
