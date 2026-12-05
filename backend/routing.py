@@ -159,9 +159,18 @@ def plan(graph,start,end,profile,reports=None,grade_data=None):
                 'hazards':list(hazards.values()),'blocked':False,'steps':directions,'unknown_segments':len(unknown_ids),
                 'terrain_profile':terrain,'assessment':'partially_assessed' if unknown_ids else 'mapped_evidence'}
     selected=extract(H,'cost');baseline=extract(walking,'length')
+    endpoint_issues=[]
+    if selected['blocked']:
+        for label,entry in [('Start',source),('Destination',target)]:
+            grade=grade_records.get(entry[3])
+            checks=[edge_decision(entry[4],grade,reports_by_edge.get(entry[3],[]),profile,reverse)[1] for reverse in (False,True)]
+            if all(checks):
+                endpoint_issues.append(f'{label} was matched to a path excluded by your profile: {checks[0][0]}. A nearby alternative entrance or path may work; the connection to it has not been assessed.')
+
     ids={h['id'] for h in selected['hazards']}
     avoided=[h for h in baseline['hazards'] if h['id'] not in ids]
     warnings=['Map and reports are incomplete. No route is certified accessible. Terrain grades are estimates; cross-slope and curb heights are unassessed.']
+    warnings.extend(endpoint_issues)
     if selected['unknown_segments']:warnings.append(f"{selected['unknown_segments']} path segments have unassessed properties.")
     if max(sgap,tgap)>3:warnings.append(f'Start/end are {sgap:.0f} m / {tgap:.0f} m from the mapped path. These approach connections are unassessed and not included in directions.')
     if unassigned:warnings.append(f'{len(unassigned)} reports could not be associated with a path within 15 m.')
@@ -169,5 +178,5 @@ def plan(graph,start,end,profile,reports=None,grade_data=None):
     summary='No route meets your selected constraints.' if selected['blocked'] else f"Route matching known constraints: {selected['minutes']} minutes. Review unassessed conditions."
     return {'walking':baseline,'profile_route':selected,'hazards_avoided':avoided,'extra_minutes':round(max(0,selected['minutes']-baseline['minutes']),1),
             'steps':selected['steps'],'summary':summary,'hazards':reports,'warnings':warnings,
-            'constraints':profile['capabilities'],'excluded_reasons':dict(excluded),'data_revision':revision,
+            'endpoint_issues':endpoint_issues,'constraints':profile['capabilities'],'excluded_reasons':dict(excluded),'data_revision':revision,
             'grade_source':provenance,'snap_distances_m':{'start':round(sgap,1),'end':round(tgap,1)}}

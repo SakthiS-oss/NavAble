@@ -151,7 +151,7 @@ try { $env:OPENAI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($
 python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-Do not put the key in `mobile/config.js`, commit it, or send it to the phone. `.env` is ignored by Git, but this project does not automatically load `.env` files. API billing is separate from a ChatGPT subscription. Never paste a real key into chat or source control; revoke it if exposed.
+Do not put the key in `mobile/config.js`, commit it, or send it to the phone. `.env` is ignored by Git and loaded by the backend at startup. Run `python scripts/setup_openai.py` to enter and verify a key locally with hidden input; restart the backend afterward. Existing process environment variables take precedence. API billing is separate from a ChatGPT subscription. Never paste a real key into chat or source control; revoke it if exposed.
 
 ## API overview
 

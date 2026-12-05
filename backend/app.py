@@ -4,6 +4,7 @@ import os
 import math
 import logging
 from time import monotonic
+from dotenv import load_dotenv
 from pathlib import Path
 import json, uuid
 from threading import RLock
@@ -19,6 +20,8 @@ from pydantic import BaseModel, Field
 from backend.search import search_places, SearchRateLimited
 from backend.profiles import HAZARD_TYPES, PROFILE_SETTINGS, OpenAIInterpretationError, custom_profile, recommend_profile, recommend_profile_openai
 from backend.graph import ROOT, GRAPH_FILE, load_graph, compare, _active
+
+load_dotenv(ROOT/".env",override=False)
 
 DATA=ROOT/"data"; HAZARDS=DATA/"hazards.json"; PLACES=DATA/"places.json"; SEED=DATA/"hazards_seed.json"
 _REPORT_LOCK=RLock()

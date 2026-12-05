@@ -52,7 +52,7 @@ def interpret_capabilities(description, preset='walking'):
             elif re.search(r'\b(cannot|avoid|no|not)\b', clause):
                 caps[f'max_{direction}_pct'] = 0
         if 'steep' in clause and not re.search(r'\d', clause):
-            notes.append('“Steep” has no numeric limit yet. Set uphill and downhill limits below.')
+            notes.append('“Steep” has no numeric limit yet. Describe a maximum uphill or downhill grade, for example “uphill under 5%,” if you know your limit.')
     caps = Capabilities(**caps)
     readable = []
     if caps.stairs != 'allow': readable.append('avoid stairs' if caps.stairs == 'avoid' else 'do not use stairs')
