@@ -1,5 +1,6 @@
 """NavAble FastAPI service."""
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
 import json, uuid
 from typing import Optional
@@ -9,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
-from backend.profiles import HAZARD_TYPES, PROFILE_SETTINGS, custom_profile, recommend_profile
+from backend.profiles import HAZARD_TYPES, PROFILE_SETTINGS, OpenAIInterpretationError, custom_profile, recommend_profile, recommend_profile_openai
 from backend.graph import ROOT, load_graph, compare, refresh_hazards, _active
 
 DATA=ROOT/"data"; HAZARDS=DATA/"hazards.json"; PLACES=DATA/"places.json"; SEED=DATA/"hazards_seed.json"
@@ -68,8 +69,13 @@ def custom_route(body:CustomRoute):
     except Exception as e:raise HTTPException(503,detail=f"Routing unavailable: {e}") from e
 @app.post("/route/recommend")
 def recommend_route(body:RecommendedRoute):
-    try:profile,details=recommend_profile(body.description)
+    try:
+        if os.environ.get("OPENAI_API_KEY"):
+            profile,details=recommend_profile_openai(body.description)
+        else:
+            profile,details=recommend_profile(body.description)
     except ValueError as e:raise HTTPException(400,detail=str(e)) from e
+    except OpenAIInterpretationError as e:raise HTTPException(502,detail=str(e)) from e
     try:
         origin,destination=resolve(body.start),resolve(body.end)
         result=compare(load_graph(),origin,destination,profile)

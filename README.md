@@ -35,7 +35,7 @@ npx expo start
 
 Scan the QR code with Expo Go. If campus Wi-Fi blocks connections between devices, start Expo with `npx expo start --tunnel` and set `API_BASE_URL` to an HTTPS ngrok URL forwarding to port 8000. Keep the backend running and allow inbound TCP port 8000 through Windows Firewall on your private network.
 
-The app has Navigate, Report, Slope, and Settings tabs. On Navigate, users can choose a preset mobility profile or describe route needs in their own words. The local recommendation matcher converts stated barriers into a custom route profile and returns an explanation; it does not call an external AI service, require an API key, or save the description. While a route is open, the app checks for new reports every five seconds and recalculates when the active report set changes. The app asks for foreground location access at launch, saves preset and cue preferences locally, and shows an offline banner when the API cannot be reached.
+The app has Navigate, Report, Slope, and Settings tabs. On Navigate, users can choose a preset mobility profile or describe route needs in their own words. The recommendation endpoint uses OpenAI to interpret free-text route needs when `OPENAI_API_KEY` is set on the backend, then NavAble calculates the route locally from its campus graph and active reports. Without a key, the existing local matcher is used. The free-text description is sent to OpenAI when enabled; ask users not to include names or unnecessary medical details. The API key must stay on the backend and must never be put in the mobile app. While a route is open, the app checks for new reports every five seconds and recalculates when the active report set changes. The app asks for foreground location access at launch, saves preset and cue preferences locally, and shows an offline banner when the API cannot be reached.
 
 For networks that block connections between devices, run `ngrok http 8000` in another PowerShell window and use its HTTPS forwarding URL in `mobile/config.js`. Start Expo with `npx expo start --tunnel` to tunnel the app connection separately.
 
@@ -64,7 +64,7 @@ The script updates matching ids in `data/hazards.json` and prints rejected rows.
 
 ## ChatGPT plugin (MCP)
 
-NavAble exposes a read-only MCP plugin at `http://127.0.0.1:8001/mcp`. It provides `list_campus_places`, `get_live_hazards`, and `recommend_accessible_route`; the latter two read the current local API data and include report timestamps or route reasoning. No MCP package or API key is required. User reports are community submissions, not an official live UMD feed.
+NavAble exposes a read-only MCP plugin at `http://127.0.0.1:8001/mcp`. It provides `list_campus_places`, `get_live_hazards`, and `recommend_accessible_route`; the latter two read the current local API data and include report timestamps or route reasoning. No MCP package is required. OpenAI API use is optional and configured server-side through `OPENAI_API_KEY`; the MCP plugin itself does not need a separate key. User reports are community submissions, not an official live UMD feed.
 
 To connect it in ChatGPT on the web, keep the NavAble backend running on port 8000, then start the plugin in a second PowerShell window:
 
@@ -75,6 +75,19 @@ python -m uvicorn plugin.mcp_server:app --host 127.0.0.1 --port 8001
 ```
 
 In ChatGPT, choose **Plugins → Add custom MCP server**, select a Secure MCP Tunnel to local port `8001`, and use the tunnel URL ending in `/mcp`. Only the plugin's read-only routes are exposed through this tunnel. For example, ask: “Check NavAble reports from the last 15 minutes, then recommend a route from McKeldin Library to Iribe Center for someone who uses a wheelchair and needs to avoid stairs. Include report times and any limitations.” Custom MCP connections in ChatGPT are currently web-only; the NavAble phone app continues to use the REST API directly.
+
+### Optional OpenAI interpretation
+
+No additional Python package is required. In the same PowerShell window used to start the backend, set `OPENAI_API_KEY` before starting Uvicorn. For an interactive secure prompt that avoids putting the key in shell history:
+
+```powershell
+$secureKey = Read-Host "OpenAI API key" -AsSecureString
+$keyPtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureKey)
+try { $env:OPENAI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPtr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($keyPtr) }
+python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000
+```
+
+The app sends only the typed route-needs description to the OpenAI Responses API for structured preference extraction. NavAble validates those preferences and performs the actual route calculation locally. Set `OPENAI_MODEL` to override the default model. If OpenAI is unavailable or the key is invalid, the recommendation endpoint returns an error rather than silently claiming an AI recommendation. OpenAI API usage may incur charges separate from a ChatGPT subscription. Never commit a key; `.env` is git-ignored, but this setup reads the key directly from the process environment.
 
 ## Main endpoints
 

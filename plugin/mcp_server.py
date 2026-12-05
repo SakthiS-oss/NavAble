@@ -52,9 +52,9 @@ TOOLS = [
         "name": "recommend_accessible_route",
         "title": "Recommend a NavAble route",
         "description": (
-            "Ask NavAble's local route matcher for a route using the person's stated mobility needs. "
+            "Ask NavAble to interpret stated mobility needs with OpenAI when configured, then calculate a route locally. "
             "Use a place name from list_campus_places or a start coordinate formatted 'latitude,longitude'. "
-            "This does not call an external AI service. The returned route is based on the local OpenStreetMap graph and active NavAble reports."
+            "The model only maps stated needs into bounded NavAble preferences; route calculation uses the local OpenStreetMap graph and active NavAble reports."
         ),
         "inputSchema": {
             "type": "object",
