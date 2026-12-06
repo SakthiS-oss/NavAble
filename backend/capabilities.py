@@ -149,8 +149,27 @@ def interpret_capabilities_openai(description, preset='walking'):
     except (TypeError, ValueError, KeyError) as error:
         raise CapabilitiesInterpretationError('OpenAI returned an invalid capability draft.') from error
 
+    # Keep the deterministic preset and explicit keyword rules as the routing
+    # baseline. The model may add stricter limits, but must not erase wheelchair
+    # preset restrictions such as curb cuts and elevator barriers.
+    local_profile, _ = recommend_profile(description)
+    local_caps = interpret_capabilities(description, preset)['capabilities']
+    rank = {'allow': 0, 'avoid': 1, 'block': 2}
+    merged = caps.model_dump()
+    for key in ('stairs', 'rough_surface'):
+        if rank[local_caps[key]] > rank[merged[key]]:
+            merged[key] = local_caps[key]
+    for key in ('max_uphill_pct', 'max_downhill_pct'):
+        limits = [value for value in (local_caps[key], merged[key]) if value is not None]
+        merged[key] = min(limits) if limits else None
+    widths = [value for value in (local_caps['min_width_m'], merged['min_width_m']) if value is not None]
+    merged['min_width_m'] = max(widths) if widths else None
+    if local_caps['unknown_policy'] == 'exclude':
+        merged['unknown_policy'] = 'exclude'
+    caps = Capabilities(**merged)
     base = PROFILE_SETTINGS[preset]
-    profile = profile_with_capabilities(base, caps)
+    profile = custom_profile(local_profile['multipliers'], min(base['speed'], local_profile['speed']))
+    profile = profile_with_capabilities(profile, caps)
     return {
         'capabilities': caps.model_dump(),
         'multipliers': profile['multipliers'],
