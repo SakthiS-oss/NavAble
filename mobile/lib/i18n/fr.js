@@ -237,6 +237,7 @@ export default {
   "list.noDescription": "Aucune description.",
   "list.timeUnavailable": "Heure du signalement indisponible",
   "list.unverified": " · signalement communautaire non vérifié",
+  "list.yours": " · votre signalement",
   "list.deleteButton": "Supprimer le signalement : {label}",
 
   "settings.title": "Votre profil",

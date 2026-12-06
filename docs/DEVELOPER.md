@@ -210,7 +210,7 @@ Do not put the key in `mobile/config.js`, commit it, or send it to the phone. `.
 | `POST` | `/route/custom` | Route with explicit profile costs |
 | `POST` | `/route/recommend` | Interpret typed needs and calculate a local route |
 | `POST` | `/report` | Submit a multipart hazard report and optional photo |
-| `DELETE` | `/hazards/{hazard_id}` | Remove a report |
+| `DELETE` | `/hazards/{hazard_id}` | Remove a report (the reporter's `X-Navable-Delete-Token`, or admin) |
 | `POST` | `/admin/reset` | Restore `data/hazards_seed.json` |
 | `POST` | `:8001/mcp` | MCP JSON-RPC endpoint for ChatGPT (place search, routes, reports) |
 
@@ -220,7 +220,7 @@ For `/route` and `/route/personalized`, `start` and `end` may be a saved place n
 
 - `data/campus_places.json` is the checked-in campus-area place snapshot; MongoDB stores the searchable indexed catalog when configured. `data/places.json` is a smaller saved-place list used by basic/legacy endpoints.
 - `data/hazards.json` stores reports submitted to this local backend. `data/hazards_seed.json` is restored by Reset demo data. Photos are written beneath `data/photos/`.
-- The Report tab lists active community reports and offers a confirmation-protected delete action. Deletion removes a report for everyone using this backend; the prototype does not have user accounts or report ownership.
+- The Report tab lists active community reports. Reports made on this phone show a confirmation-protected delete action. `POST /report` returns a private `delete_token` only to the reporter; the phone keeps it in AsyncStorage and sends it as `X-Navable-Delete-Token`. The backend stores only a SHA-256 hash, in `data/report_keys.json` (ignored by Git), never in report data. Admins (localhost, or `X-Navable-Admin-Token` when `NAVABLE_ADMIN_TOKEN` is set) can delete any report. There are no user accounts, so a reinstalled app loses its keys.
 - `data/umd_walk.graphml` is the campus graph used for routing. It is based on OpenStreetMap data.
 - `mobile/precomputed_routes.json` is a legacy demo asset, no longer loaded by the phone. Its generator remains for legacy experiments:
 

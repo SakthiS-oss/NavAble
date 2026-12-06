@@ -11,3 +11,6 @@ mobile/.env.local
 
 # Exact-byte backups made by the manual label importer.
 *.bak
+
+# Hashed per-report delete keys (local data, not source).
+data/report_keys.json

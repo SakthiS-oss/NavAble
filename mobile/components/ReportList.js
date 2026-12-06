@@ -10,8 +10,8 @@ function newestFirst(a, b) {
   return (b.reported_at || "").localeCompare(a.reported_at || "");
 }
 
-// Active community reports, newest first, each with a delete action.
-export default function ReportList({ hazards, onDelete }) {
+// Active community reports, newest first. Reports made on this phone can be deleted.
+export default function ReportList({ hazards, canDelete, onDelete }) {
   const { styles } = useTheme();
   const confirmDelete = (hazard) =>
     Alert.alert(
@@ -47,14 +47,17 @@ export default function ReportList({ hazards, onDelete }) {
           ? new Date(hazard.reported_at).toLocaleString()
           : t("list.timeUnavailable")}
         {t("list.unverified")}
+        {canDelete(hazard) && t("list.yours")}
       </Text>
-      <Button
-        label={t("list.deleteButton", { label: hazardLabel(hazard.hazard_type) })}
-        icon="delete-outline"
-        destructive
-        onPress={() => confirmDelete(hazard)}
-        style={styles.fullButton}
-      />
+      {canDelete(hazard) && (
+        <Button
+          label={t("list.deleteButton", { label: hazardLabel(hazard.hazard_type) })}
+          icon="delete-outline"
+          destructive
+          onPress={() => confirmDelete(hazard)}
+          style={styles.fullButton}
+        />
+      )}
     </View>
   ));
 }

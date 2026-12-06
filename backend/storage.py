@@ -1,5 +1,7 @@
 """Reading and writing the JSON files that hold places and community hazard reports."""
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -57,7 +59,11 @@ def read_places():
 
 def write_hazards(items):
     """Replace the hazards file atomically so a crash never leaves partial JSON."""
-    target = config.HAZARDS_FILE
+    _write_json(config.HAZARDS_FILE, items)
+
+
+def _write_json(target, value):
+    """Replace a JSON file atomically so a crash never leaves partial JSON."""
     with HAZARDS_LOCK:
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
@@ -71,7 +77,7 @@ def write_hazards(items):
                 delete=False,
             ) as handle:
                 temporary = Path(handle.name)
-                handle.write(json.dumps(items, indent=2, ensure_ascii=False, allow_nan=False))
+                handle.write(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False))
                 handle.write("\n")
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -89,14 +95,40 @@ def add_hazard(item):
     return item
 
 
+# --- Reporter delete keys ---------------------------------------------------------------
+# Only a hash of each key is stored, in its own file, so keys never appear in report data.
+
+
+def _key_hash(key):
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def save_report_key(hazard_id, key):
+    with HAZARDS_LOCK:
+        keys = read_json(config.REPORT_KEYS_FILE, {})
+        keys[hazard_id] = _key_hash(key)
+        _write_json(config.REPORT_KEYS_FILE, keys)
+
+
+def report_key_matches(hazard_id, key):
+    """True when ``key`` is the delete key issued for this report."""
+    if not key:
+        return False
+    stored = read_json(config.REPORT_KEYS_FILE, {}).get(hazard_id)
+    return bool(stored) and hmac.compare_digest(stored, _key_hash(key))
+
+
 def delete_hazard(hazard_id):
-    """Remove a report and its photo. Return the deleted report, or None if absent."""
+    """Remove a report, its photo and its delete key. Return the report, or None if absent."""
     with HAZARDS_LOCK:
         items = read_hazards()
         deleted = next((item for item in items if item.get("id") == hazard_id), None)
         if deleted is None:
             return None
         write_hazards([item for item in items if item.get("id") != hazard_id])
+        keys = read_json(config.REPORT_KEYS_FILE, {})
+        if keys.pop(hazard_id, None) is not None:
+            _write_json(config.REPORT_KEYS_FILE, keys)
     _remove_photo(deleted.get("photo"))
     return deleted
 
@@ -106,6 +138,7 @@ def reset_hazards():
     with HAZARDS_LOCK:
         items = read_json(config.HAZARDS_SEED_FILE, [])
         write_hazards(items)
+        _write_json(config.REPORT_KEYS_FILE, {})
     return items
 
 

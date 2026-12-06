@@ -224,6 +224,7 @@ export default {
   "list.noDescription": "कोई विवरण नहीं दिया गया।",
   "list.timeUnavailable": "रिपोर्ट का समय उपलब्ध नहीं",
   "list.unverified": " · असत्यापित सामुदायिक रिपोर्ट",
+  "list.yours": " · आपकी रिपोर्ट",
   "list.deleteButton": "{label} रिपोर्ट हटाएँ",
 
   "settings.title": "आपकी प्रोफ़ाइल",

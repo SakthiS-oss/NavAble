@@ -232,6 +232,7 @@ export default {
   "list.noDescription": "Sin descripción.",
   "list.timeUnavailable": "Hora del reporte no disponible",
   "list.unverified": " · reporte comunitario sin verificar",
+  "list.yours": " · tu reporte",
   "list.deleteButton": "Eliminar reporte: {label}",
 
   "settings.title": "Tu perfil",

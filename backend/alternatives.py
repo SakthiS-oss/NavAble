@@ -84,6 +84,5 @@ def diverse_paths(network, count=3):
 
 def _cost(network, nodes):
     return sum(
-        min(attrs["cost"] for attrs in network[a][b].values())
-        for a, b in itertools.pairwise(nodes)
+        min(attrs["cost"] for attrs in network[a][b].values()) for a, b in itertools.pairwise(nodes)
     )

@@ -7,6 +7,7 @@ import Button from "../components/Button";
 import ReportFields from "../components/ReportFields";
 import ReportList from "../components/ReportList";
 import { MAX_CLEAR_WIDTH_M, UMD_CENTER } from "../constants";
+import useReportKeys from "../hooks/useReportKeys";
 import useTheme from "../hooks/useTheme";
 import { t } from "../lib/i18n";
 import { userMessage } from "../lib/errors";
@@ -22,6 +23,7 @@ function invalidWidth(text) {
 export default function ReportScreen({ backend, location, draft, onReportsChanged }) {
   const { dark, styles } = useTheme();
   const [assessing, setAssessing] = useState(false);
+  const reportKeys = useReportKeys();
   const {
     photo,
     setPhoto,
@@ -105,7 +107,11 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
       const form = new FormData();
       Object.entries(fields).forEach(([key, value]) => form.append(key, String(value)));
       if (photo) form.append("photo", PHOTO_PART(photo));
-      const submitted = await backend.api("/report", { method: "POST", body: form });
+      const { delete_token: deleteKey, ...submitted } = await backend.api("/report", {
+        method: "POST",
+        body: form,
+      });
+      if (deleteKey) reportKeys.remember(submitted.id, deleteKey);
       setPhoto(null);
       setAssessment(null);
       setDescription("");
@@ -119,7 +125,11 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
 
   async function deleteReport(hazard) {
     try {
-      await backend.api(`/hazards/${encodeURIComponent(hazard.id)}`, { method: "DELETE" });
+      await backend.api(`/hazards/${encodeURIComponent(hazard.id)}`, {
+        method: "DELETE",
+        headers: { "X-Navable-Delete-Token": reportKeys.keyFor(hazard.id) },
+      });
+      reportKeys.forget(hazard.id);
       backend.setHazards(backend.hazards.filter((h) => h.id !== hazard.id));
       await onReportsChanged();
     } catch (error) {
@@ -190,7 +200,11 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
       />
 
       <Text style={styles.label}>{t("report.community")}</Text>
-      <ReportList hazards={backend.hazards} onDelete={deleteReport} />
+      <ReportList
+        hazards={backend.hazards}
+        canDelete={(hazard) => !!reportKeys.keyFor(hazard.id)}
+        onDelete={deleteReport}
+      />
     </>
   );
 }

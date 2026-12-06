@@ -216,6 +216,7 @@ export default {
   "list.noDescription": "未提供描述。",
   "list.timeUnavailable": "报告时间不可用",
   "list.unverified": " · 未经核实的社区报告",
+  "list.yours": " · 你的报告",
   "list.deleteButton": "删除{label}报告",
 
   "settings.title": "你的档案",

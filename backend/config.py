@@ -13,6 +13,8 @@ GRAPH_FILE = DATA_DIR / "umd_walk.graphml"
 GRADE_FILE = DATA_DIR / "path_grades.json"
 HAZARDS_FILE = DATA_DIR / "hazards.json"
 HAZARDS_SEED_FILE = DATA_DIR / "hazards_seed.json"
+# Hashed delete keys, one per report, so a reporter can remove their own report.
+REPORT_KEYS_FILE = DATA_DIR / "report_keys.json"
 PLACES_FILE = DATA_DIR / "places.json"
 PHOTOS_DIR = DATA_DIR / "photos"
 DASHBOARD_PAGE = ROOT / "web" / "index.html"

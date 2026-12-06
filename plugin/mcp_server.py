@@ -381,6 +381,8 @@ def _call_tool(name, arguments):
             result = _submit_report(arguments)
         except KeyError as exc:
             raise ToolError(f"Missing required report field: {exc.args[0]}") from exc
+        # The reporter's delete key belongs to the phone app, not a chat transcript.
+        result.pop("delete_token", None)
         return {
             "submitted": True,
             "report_id": result.get("id"),

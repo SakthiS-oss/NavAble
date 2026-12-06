@@ -4,6 +4,7 @@ import hmac
 import logging
 import math
 import os
+import secrets
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -35,6 +36,7 @@ from backend.models import (
     PhotoAssessment,
     Place,
     Profile,
+    ReportCreated,
     ResetResult,
     Transcription,
 )
@@ -426,7 +428,7 @@ def _save_photo(photo, report_id, assessment_id):
     return f"photos/{target.name}", assessment
 
 
-@app.post("/report", response_model=Hazard)
+@app.post("/report", response_model=ReportCreated)
 def report(
     lat: float = Form(...),
     lon: float = Form(...),
@@ -481,11 +483,23 @@ def report(
         "path_closed": path_closed,
         "verification": "community_report",
     }
-    return storage.add_hazard(item)
+    storage.add_hazard(item)
+    # Returned only here, to the reporter: it lets them delete this report later.
+    delete_key = secrets.token_urlsafe(24)
+    storage.save_report_key(report_id, delete_key)
+    return {**item, "delete_token": delete_key}
 
 
 @app.delete("/hazards/{hazard_id}", response_model=Deleted)
-def delete_hazard(hazard_id: str, _admin=Depends(require_admin)):
+def delete_hazard(
+    hazard_id: str,
+    request: Request,
+    delete_token: str | None = Header(default=None, alias="X-Navable-Delete-Token"),
+    admin_token: str | None = Header(default=None, alias="X-Navable-Admin-Token"),
+):
+    """Reporters delete their own reports with the key they were given; admins delete any."""
+    if not storage.report_key_matches(hazard_id, delete_token):
+        require_admin(request, admin_token)
     if storage.delete_hazard(hazard_id) is None:
         raise HTTPException(404, detail="Hazard not found")
     return {"deleted": hazard_id}

@@ -111,6 +111,12 @@ class PhotoAssessment(_OpenModel):
     uncertainties: list[str]
 
 
+class ReportCreated(Hazard):
+    """A new report, plus the private key that lets its reporter delete it."""
+
+    delete_token: str
+
+
 class Deleted(BaseModel):
     deleted: str
 

@@ -222,6 +222,7 @@ export default {
   "list.noDescription": "لا يوجد وصف.",
   "list.timeUnavailable": "وقت البلاغ غير متاح",
   "list.unverified": " · بلاغ مجتمعي غير موثّق",
+  "list.yours": " · بلاغك",
   "list.deleteButton": "حذف بلاغ {label}",
 
   "settings.title": "ملفك",

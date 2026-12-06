@@ -245,6 +245,7 @@ export default {
   "list.noDescription": "No description provided.",
   "list.timeUnavailable": "Report time unavailable",
   "list.unverified": " · unverified community report",
+  "list.yours": " · your report",
   "list.deleteButton": "Delete {label} report",
 
   // Settings

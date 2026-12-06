@@ -17,7 +17,7 @@ NavAble is a phone app, plus a ChatGPT plugin, that finds walking routes across 
 - **It works inside ChatGPT.** The NavAble plugin lets anyone ask ChatGPT, *"I use a wheelchair and can't do stairs. Get me from Allegany Hall to South Campus Dining Hall,"* and get a real route back, computed from the campus map rather than guessed by the AI.
 - **It's honest about what it doesn't know.** Unassessed paths and unverified reports are labeled. AI only suggests; people review, and the map decides the route.
 - **Built with Codex.** Codex wrote NavAble, from the routing engine and phone app to the ChatGPT plugin and the tests that check it.
-- **It's tested.** 133 automated tests (90 backend, 43 app), plus end-to-end checks of the ChatGPT plugin against the live backend.
+- **It's tested.** 136 automated tests (93 backend, 43 app), plus end-to-end checks of the ChatGPT plugin against the live backend.
 
 ---
 
@@ -93,7 +93,26 @@ Select the plugin with **@NavAble** in ChatGPT and ask:
 
 > I use a manual wheelchair and can't do stairs. Get me from Allegany Hall to South Campus Dining Hall.
 
-What the plugin returns, from our end-to-end check through a public tunnel to the live backend:
+**The real conversation in ChatGPT:**
+
+![ChatGPT using the NavAble plugin: a stair-free route from Allegany Hall to South Campus Dining Hall, 7.6 minutes and 391 meters, with no mapped stairs on the route](docs/images/chatgpt-plugin-route.png)
+
+![ChatGPT listing NavAble's route directions and accessibility warnings: a mapped staircase was avoided, 29 path segments are unassessed, and slopes are estimates](docs/images/chatgpt-plugin-warnings.png)
+
+**Checking the answer.** We compared ChatGPT's answer with the raw response NavAble's backend gave for the same trip:
+
+| | ChatGPT's answer | NavAble backend | Match |
+|---|---|---|---|
+| Time | 7.6 min | 7.6 min | ✅ |
+| Distance | 391 m | 390.9 m | ✅ |
+| Stairs on route | None (a mapped staircase avoided) | 0 barriers; the standard route's staircase avoided | ✅ |
+| Unassessed segments | 29 | 29 | ✅ |
+
+So the numbers come from NavAble, not from the AI. Two parts of the screenshots come from ChatGPT rather than NavAble, so don't read them as NavAble's results:
+- **The map card.** Its "Walk ~5 min" and "Closed" labels are ChatGPT's own place details, not a route NavAble checked.
+- **The wording of the directions.** ChatGPT shortens NavAble's 13 steps into 7, so it's worth checking them against the app.
+
+The full comparison NavAble returned, including the standard walking route:
 
 | | Standard walking route | Wheelchair route |
 |---|---|---|
@@ -143,9 +162,27 @@ Taken from the project's commit history:
 - **The ChatGPT plugin.** The MCP server and its four tools.
 - **Maintainability.** A restructure of the backend and the app into clear, testable modules.
 
+### A Codex example: warning travelers about reported barriers
+
+**The prompt we gave Codex:**
+
+> Keep showing the route, but warn travelers if it may have a reported issue. Say something neutral like "Possible issue with staircase, might be best to avoid," and let us delete reports.
+
+**What Codex produced:**
+- Route warnings driven by community reports, in neutral wording. The app today says *"Possible issue with a staircase; it might be best to avoid this route."*
+- An alternative route that avoids the reported issue where one exists. It's drawn in blue on the map.
+- Controls to delete reports, behind a confirmation step.
+
+**How we checked it:**
+- **Routing tests.** We tested the routing against a small synthetic map graph (a `networkx` MultiGraph), so the tests don't download any map data.
+- **The test suite.** We ran it: 28 tests passed at the time, and it has since grown to 136.
+- **The app build.** We confirmed the phone app still built (exported) for Android.
+
+**One limitation we found:** shared community reports need rules about who may delete them, and phones couldn't delete reports at all. We added ownership: each report now comes with a private delete key that only the reporter's phone keeps, so people can remove their own reports and nobody else's.
+
 ### How we checked Codex's work
 
-- **Automated tests.** Each feature came with automated tests that run offline: 133 today.
+- **Automated tests.** Each feature came with automated tests that run offline: 136 today.
 - **Real devices.** We ran the app on a phone through Expo Go throughout the build.
 - **Measured routes.** We compared routes against the standard walking route to confirm what they avoid and what they cost in extra time.
 - **Edge cases.** Codex also did dedicated bug-fix and edge-case passes, which are visible in the commit history.
@@ -163,6 +200,7 @@ Navigation for disabled people is high-stakes: a wrong route isn't an inconvenie
   - Slopes are labeled estimates.
   - Community reports are labeled unverified.
   - When no route fits your limits, NavAble says so plainly and shows the standard route only as a clearly marked reference, with turn-by-turn disabled.
+- **Only the reporter can remove a report.** Each report comes with a private key kept on the reporter's phone; the server stores only a scrambled (hashed) copy, so nobody else can delete it.
 - **Reporters' words aren't repeated.** Warnings use standard wording ("Possible issue with a staircase") rather than repeating a stranger's free text to other users.
 - **Privacy.**
   - API keys stay on the server, never on the phone.
@@ -174,7 +212,7 @@ Navigation for disabled people is high-stakes: a wrong route isn't an inconvenie
 **Known limitations**
 - Campus coverage depends on OpenStreetMap. Entrances, curb heights, and cross-slopes are mostly unmapped.
 - Slope estimates come from terrain data and can miss short ramps or steep spots.
-- There are no user accounts yet, so anyone can delete a report.
+- There are no user accounts yet. You can delete reports you made on your phone, but if you reinstall the app or switch phones, only the server's admin can remove your old reports.
 - The translations are machine-quality and need a review by native speakers.
 - Live GPS guidance is covered by automated tests but still needs more testing on real outdoor walks.
 
@@ -184,7 +222,7 @@ Navigation for disabled people is high-stakes: a wrong route isn't an inconvenie
 
 | Check | Result |
 |---|---|
-| Automated tests | **133 passing**: 90 backend (routing, reports, search, plugin, error handling) and 43 app (directions, GPS, translations, errors). They run offline. |
+| Automated tests | **136 passing**: 93 backend (routing, reports, report ownership, search, plugin, error handling) and 43 app (directions, GPS, translations, errors). They run offline. |
 | Translations | A test confirms all 6 languages have every message, with matching `{placeholders}`, so no screen falls back to blank text |
 | Route speed | Our demo trip takes 0.6 s the first time and about 0.03 s after that |
 | Place search | We measured 2.6–3 s per search and traced it to a database timeout. Now about 2 ms. |
