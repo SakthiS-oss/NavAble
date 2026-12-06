@@ -6,3 +6,6 @@ node_modules/
 .expo/
 
 mobile/.env.local
+
+# Exact-byte backups made by the manual label importer.
+*.bak

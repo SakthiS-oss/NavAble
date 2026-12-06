@@ -341,3 +341,19 @@ After hard constraints are removed, parallel edges are collapsed to their cheape
 Directions merge bends on the same named street, using Bear at 25–60 degrees, Turn at 60–120, and Sharp at 120 or more. Shallow turns after approaches under 10 m are suppressed as geometry jitter; real turns of at least 60 degrees are retained even on short approaches. Sharp reversals on the same street are retained. Street-name underscores are removed for speech.
 
 During foreground navigation, the phone projects its GPS fix and each barrier onto the selected route. Nearby barriers trigger once at 30 m and once at 10 m along the route; jumping directly inside 10 m skips the stale 30 m warning. Reports behind the traveler or more than 30 m off the selected route are excluded. Baseline barriers absent from the selected route use “Your route goes around it.” These are approximate proximity warnings, not surveyed clearances. Known hazard types have templates in all six voice languages; raw IDs and report descriptions are not spoken by this warning system. The announcement history resets for each trip and survives rerouting. Accuracy and timing still need outdoor device validation.
+
+### Safe manual photo-label import
+
+Keep the manual ChatGPT workflow: attach photos with their report IDs and use `scripts/LABEL_PROMPT.md`; save the returned JSON as `labels.json`. The model is offering visual guesses for review, not verifying accessibility. Stop the backend before importing to avoid competing report writes.
+
+```bash
+# Preview suggestions without changing any files.
+.venv/bin/python -m scripts.relabel labels.json --dry-run
+# Store guesses under suggested; every original report field is preserved.
+.venv/bin/python -m scripts.relabel labels.json
+# Only after human review: preview and apply changes to the original fields.
+.venv/bin/python -m scripts.relabel labels.json --trust-labels --dry-run
+.venv/bin/python -m scripts.relabel labels.json --trust-labels
+```
+
+Use `--hazards /path/to/hazards.json` for another local report file. Invalid or duplicate labels reject the entire batch before any writes. Changed imports make a unique exact-byte backup under the report file's `backups/` directory before an atomic replacement; backup `.bak` files are ignored by Git. Repeating an unchanged import writes nothing. The app and dashboard show pending suggestions as unapplied; routing uses only the original fields until labels are explicitly trusted. Restart the backend after importing so cached routing data refreshes. Backups preserve the original data but do not coordinate concurrent server writes, so keep the backend stopped during this operation.
