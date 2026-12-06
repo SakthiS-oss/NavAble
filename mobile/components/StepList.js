@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 
 function formatDistance(meters) {
   if (!meters) return "";
@@ -9,6 +9,7 @@ function formatDistance(meters) {
 
 // Turn-by-turn directions as text, so the route is usable without seeing the map.
 export default function StepList({ steps = [], currentIndex = null, showTitle = true, style }) {
+  const { styles } = useTheme();
   if (!steps.length) return null;
   return (
     <View style={style || styles.card} accessibilityLabel="Turn-by-turn directions">

@@ -2,7 +2,7 @@ import { Alert, Image, Text, View } from "react-native";
 
 import { API_BASE_URL } from "../config";
 import { hazardLabel } from "../constants";
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 
 function newestFirst(a, b) {
@@ -11,6 +11,7 @@ function newestFirst(a, b) {
 
 // Active community reports, newest first, each with a delete action.
 export default function ReportList({ hazards, onDelete }) {
+  const { styles } = useTheme();
   const confirmDelete = (hazard) =>
     Alert.alert(
       "Delete this community report?",

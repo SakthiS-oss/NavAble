@@ -5,9 +5,39 @@ import Button from "../components/Button";
 import { API_BASE_URL } from "../config";
 import { PROFILE_LABELS, PROFILE_PRESETS, UPCOMING_PRESETS } from "../constants";
 import { LANGUAGES } from "../lib/voiceLanguage";
-import { styles } from "../theme";
+import useTheme, { APPEARANCES } from "../hooks/useTheme";
+
+const APPEARANCE_LABELS = { light: "Light", dark: "Dark", system: "Match phone" };
+const APPEARANCE_ICONS = {
+  light: "white-balance-sunny",
+  dark: "weather-night",
+  system: "theme-light-dark",
+};
+
+function AppearancePicker() {
+  const { appearance, setAppearance, styles } = useTheme();
+  return (
+    <>
+      <Text style={styles.label}>Appearance</Text>
+      <View style={styles.row} accessibilityRole="radiogroup">
+        {APPEARANCES.map((option) => (
+          <Button
+            key={option}
+            role="radio"
+            label={APPEARANCE_LABELS[option]}
+            icon={APPEARANCE_ICONS[option]}
+            selected={appearance === option}
+            onPress={() => setAppearance(option)}
+            style={styles.appearanceButton}
+          />
+        ))}
+      </View>
+    </>
+  );
+}
 
 function ToggleRow({ label, value, onChange }) {
+  const { styles } = useTheme();
   return (
     <View style={styles.setting}>
       <Text style={styles.body}>{label}</Text>
@@ -17,6 +47,7 @@ function ToggleRow({ label, value, onChange }) {
 }
 
 export default function SettingsScreen({ backend, profile, voiceWords, onDictate, onSaveNeeds }) {
+  const { styles } = useTheme();
   const busy = !profile.profileReady || profile.saving;
 
   return (
@@ -119,6 +150,7 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
         </View>
       )}
 
+      <AppearancePicker />
       <ToggleRow label="Spoken directions" value={profile.voice} onChange={profile.changeVoice} />
       <ToggleRow
         label="Vibration cues"

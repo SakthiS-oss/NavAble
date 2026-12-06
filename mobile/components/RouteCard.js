@@ -1,9 +1,10 @@
 import { Text, View } from "react-native";
 
-import { COLORS, styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 
 function RouteOption({ color, title, meta }) {
+  const { styles } = useTheme();
   return (
     <View style={styles.routeOptionRow}>
       <View style={[styles.routeSwatch, { backgroundColor: color }]} />
@@ -22,6 +23,7 @@ function summary(route) {
 // Route choices for a planned trip: standard vs mobility route, the route that avoids
 // reported issues, and other suitable alternatives.
 export default function RouteCard({ route, routeChoice, onChoose }) {
+  const { colors, styles } = useTheme();
   const avoiding = route.hazard_avoiding_route;
   const otherOptions = route.alternatives?.slice(1) || [];
 
@@ -30,12 +32,12 @@ export default function RouteCard({ route, routeChoice, onChoose }) {
       <View style={[styles.card, styles.routeCard]}>
         <Text style={styles.eyebrow}>ROUTE OPTIONS</Text>
         <RouteOption
-          color={COLORS.red}
+          color={colors.red}
           title="Standard walking"
           meta={route.walking?.blocked ? "No standard route found" : summary(route.walking)}
         />
         <RouteOption
-          color={COLORS.green}
+          color={colors.green}
           title="Your mobility route"
           meta={
             route.profile_route?.blocked

@@ -6,7 +6,8 @@ module.exports = ({ config }) => ({
   slug: "navable",
   version: "1.0.0",
   orientation: "portrait",
-  userInterfaceStyle: "light",
+  // "automatic" lets the app follow the phone's light/dark setting (Settings can override).
+  userInterfaceStyle: "automatic",
   ios: {
     supportsTablet: true,
     infoPlist: {

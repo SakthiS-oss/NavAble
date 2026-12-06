@@ -5,7 +5,7 @@ import { Alert, Text, View } from "react-native";
 
 import Button from "../components/Button";
 import { GENTLE_SLOPE_PCT, MAX_RAMP_SLOPE_PCT, STORAGE_KEYS } from "../constants";
-import { COLORS, styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 
 const SAMPLE_INTERVAL_MS = 100;
 const SMOOTHING_SAMPLES = 10; // About one second of readings.
@@ -30,10 +30,10 @@ export function slopePercent(gravity, flat) {
   return Math.tan(angle) * 100;
 }
 
-function verdict(percent) {
-  if (percent <= GENTLE_SLOPE_PCT) return { color: COLORS.green, label: "Gentle" };
-  if (percent <= MAX_RAMP_SLOPE_PCT) return { color: COLORS.amber, label: "Steep for some users" };
-  return { color: COLORS.red, label: "Steeper than a 1:12 ramp" };
+function verdict(percent, colors) {
+  if (percent <= GENTLE_SLOPE_PCT) return { color: colors.green, label: "Gentle" };
+  if (percent <= MAX_RAMP_SLOPE_PCT) return { color: colors.amber, label: "Steep for some users" };
+  return { color: colors.red, label: "Steeper than a 1:12 ramp" };
 }
 
 function severityFor(percent) {
@@ -46,6 +46,7 @@ function severityFor(percent) {
 
 // A ramp slope meter: lay the phone flat on the ramp, read the slope, save it as a report.
 export default function SlopeScreen({ backend, location, onReportsChanged }) {
+  const { colors, styles } = useTheme();
   const [flat, setFlat] = useState(null);
   const [gravity, setGravity] = useState(null);
   const [available, setAvailable] = useState(true);
@@ -81,7 +82,7 @@ export default function SlopeScreen({ backend, location, onReportsChanged }) {
   }
 
   const percent = gravity && flat ? slopePercent(gravity, flat) : null;
-  const result = percent == null ? null : verdict(percent);
+  const result = percent == null ? null : verdict(percent, colors);
 
   async function saveAsReport() {
     setSaving(true);

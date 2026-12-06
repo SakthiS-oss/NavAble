@@ -8,9 +8,10 @@ import RouteMap from "../components/RouteMap";
 import StepList from "../components/StepList";
 import { routeReports, routeWithChoice } from "../lib/routes";
 import { LANGUAGES } from "../lib/voiceLanguage";
-import { COLORS, styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 
 function StatusPill({ online }) {
+  const { styles } = useTheme();
   return (
     <View style={[styles.statusPill, online ? styles.statusOnline : styles.statusOffline]}>
       <View style={[styles.statusDot, online ? styles.dotOnline : styles.dotOffline]} />
@@ -22,11 +23,12 @@ function StatusPill({ online }) {
 }
 
 function Legend({ showAvoiding }) {
+  const { colors, styles } = useTheme();
   const items = [
-    [COLORS.red, "Standard walking"],
-    [COLORS.green, "Your mobility route"],
+    [colors.red, "Standard walking"],
+    [colors.green, "Your mobility route"],
   ];
-  if (showAvoiding) items.push([COLORS.blue, "Avoids reported issue"]);
+  if (showAvoiding) items.push([colors.blue, "Avoids reported issue"]);
   return (
     <View style={styles.routeLegend}>
       {items.map(([color, label]) => (
@@ -55,6 +57,7 @@ export default function NavigateScreen({
   onVoice,
   onEditProfile,
 }) {
+  const { colors, styles } = useTheme();
   const { route, routeChoice, loading, routeElapsed } = planner;
   const active = routeWithChoice(route, routeChoice);
   const blocked = !!active?.profile_route?.blocked;
@@ -163,7 +166,7 @@ export default function NavigateScreen({
 
       {loading && (
         <View>
-          <ActivityIndicator accessibilityLabel="Finding route" color={COLORS.green} />
+          <ActivityIndicator accessibilityLabel="Finding route" color={colors.green} />
           <Text accessibilityRole="text" style={styles.caption}>
             Waiting for route · {routeElapsed}s · no time limit
             {routeElapsed >= 15 ? ". Taking longer than expected, still waiting." : ""}

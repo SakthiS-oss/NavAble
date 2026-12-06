@@ -4,7 +4,8 @@ import { Callout, Marker } from "react-native-maps";
 import { API_BASE_URL } from "../config";
 import { hazardLabel } from "../constants";
 import { issueMessage } from "../lib/routes";
-import { styles } from "../theme";
+// Map callouts are always drawn on a white bubble, so they keep the light styles.
+import { LIGHT_STYLES as styles } from "../theme";
 
 function pinColor(severity, onRoute) {
   if (severity >= 4) return "red";

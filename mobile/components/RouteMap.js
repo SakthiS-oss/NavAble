@@ -3,7 +3,7 @@ import MapView, { Marker, Polyline } from "react-native-maps";
 
 import { UMD_CENTER } from "../constants";
 import { placeToLatLng, toLatLng } from "../lib/routes";
-import { COLORS, styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import HazardMarker from "./HazardMarker";
 
 const FIT_PADDING = { top: 50, right: 40, bottom: 50, left: 40 };
@@ -18,6 +18,7 @@ export default function RouteMap({
   originPlace,
   showsUserLocation,
 }) {
+  const { colors, dark, styles } = useTheme();
   const initial = location || UMD_CENTER;
   const end = placeToLatLng(destination) || location;
 
@@ -26,6 +27,7 @@ export default function RouteMap({
       <MapView
         ref={mapRef}
         style={styles.map}
+        userInterfaceStyle={dark ? "dark" : "light"}
         initialRegion={{ ...initial, latitudeDelta: 0.012, longitudeDelta: 0.012 }}
         showsUserLocation={showsUserLocation}
         onMapReady={() => {
@@ -40,7 +42,7 @@ export default function RouteMap({
         {route?.profile_route?.points?.length > 1 && (
           <Polyline
             coordinates={toLatLng(route.profile_route.points)}
-            strokeColor={COLORS.green}
+            strokeColor={colors.green}
             strokeWidth={10}
             zIndex={1}
           />
@@ -48,7 +50,7 @@ export default function RouteMap({
         {route?.walking?.points?.length > 1 && (
           <Polyline
             coordinates={toLatLng(route.walking.points)}
-            strokeColor={COLORS.red}
+            strokeColor={colors.red}
             strokeWidth={4}
             lineDashPattern={[8, 7]}
             zIndex={2}
@@ -57,7 +59,7 @@ export default function RouteMap({
         {route?.hazard_avoiding_route?.points?.length > 1 && (
           <Polyline
             coordinates={toLatLng(route.hazard_avoiding_route.points)}
-            strokeColor={COLORS.blue}
+            strokeColor={colors.blue}
             strokeWidth={5}
             zIndex={3}
           />

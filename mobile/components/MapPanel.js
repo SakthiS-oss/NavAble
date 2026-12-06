@@ -11,7 +11,7 @@ import {
   toLatLng,
 } from "../lib/routes";
 import { remainingTrip } from "../lib/trip";
-import { COLORS, styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 import HazardMarker from "./HazardMarker";
 import StepList from "./StepList";
@@ -19,6 +19,7 @@ import StepList from "./StepList";
 const FIT_PADDING = { top: 180, right: 45, bottom: 240, left: 45 };
 
 function DirectionsList({ steps, currentIndex = null }) {
+  const { styles } = useTheme();
   return (
     <ScrollView style={styles.directionsScroll} nestedScrollEnabled>
       <StepList
@@ -50,6 +51,7 @@ function NavigationOverlay({
   onCancelRoute,
   onEnd,
 }) {
+  const { styles } = useTheme();
   // Only show the tracking status when something needs the traveler's attention.
   let notice = "";
   if (loading) notice = `Updating your route… ${routeElapsed}s`;
@@ -125,6 +127,7 @@ function PreviewOverlay({
   onCancelRoute,
   onClose,
 }) {
+  const { styles } = useTheme();
   return (
     <>
       <View style={styles.mapPanel}>
@@ -210,6 +213,7 @@ export default function MapPanel({
   onToggleVoice,
   onCancelRoute,
 }) {
+  const { colors, dark, styles } = useTheme();
   const [showDirections, setShowDirections] = useState(false);
   if (!nav.mapOpen || !route) return null;
 
@@ -253,6 +257,7 @@ export default function MapPanel({
         <MapView
           ref={nav.fullMapRef}
           style={styles.fullScreenMap}
+          userInterfaceStyle={dark ? "dark" : "light"}
           initialRegion={{
             ...(routePoints[0] || location || UMD_CENTER),
             latitudeDelta: 0.006,
@@ -264,7 +269,7 @@ export default function MapPanel({
           {routeChoice?.startsWith("alternative:") && routePoints.length > 1 && (
             <Polyline
               coordinates={routePoints}
-              strokeColor={COLORS.green}
+              strokeColor={colors.green}
               strokeWidth={7}
               zIndex={4}
             />
@@ -272,7 +277,7 @@ export default function MapPanel({
           {mobilityPoints.length > 1 && (
             <Polyline
               coordinates={mobilityPoints}
-              strokeColor={COLORS.green}
+              strokeColor={colors.green}
               strokeWidth={10}
               zIndex={1}
             />
@@ -280,7 +285,7 @@ export default function MapPanel({
           {standardPoints.length > 1 && (
             <Polyline
               coordinates={standardPoints}
-              strokeColor={COLORS.red}
+              strokeColor={colors.red}
               strokeWidth={4}
               lineDashPattern={[8, 7]}
               zIndex={2}
@@ -289,7 +294,7 @@ export default function MapPanel({
           {avoidingPoints.length > 1 && avoiding && !avoiding.blocked && (
             <Polyline
               coordinates={avoidingPoints}
-              strokeColor={COLORS.blue}
+              strokeColor={colors.blue}
               strokeWidth={5}
               zIndex={3}
             />

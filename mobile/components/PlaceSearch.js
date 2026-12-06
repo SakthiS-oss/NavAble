@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Linking, Text, TextInput, View } from "react-native";
 
 import { uniquePlaces } from "../lib/placeResults";
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 
 const searchCache = new Map();
 export default function PlaceSearch({ places = [], label, selected, onSelect, api }) {
+  const { styles } = useTheme();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [busy, setBusy] = useState(false);

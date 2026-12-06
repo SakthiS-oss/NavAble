@@ -7,7 +7,7 @@ import Button from "../components/Button";
 import ReportFields from "../components/ReportFields";
 import ReportList from "../components/ReportList";
 import { MAX_CLEAR_WIDTH_M, UMD_CENTER } from "../constants";
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 
 const PHOTO_PART = (uri) => ({ uri, name: "barrier.jpg", type: "image/jpeg" });
 
@@ -18,6 +18,7 @@ function invalidWidth(text) {
 }
 
 export default function ReportScreen({ backend, location, draft, onReportsChanged }) {
+  const { dark, styles } = useTheme();
   const [assessing, setAssessing] = useState(false);
   const {
     photo,
@@ -137,6 +138,7 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
       </Text>
       <MapView
         style={styles.reportMap}
+        userInterfaceStyle={dark ? "dark" : "light"}
         initialRegion={{ ...(here || UMD_CENTER), latitudeDelta: 0.008, longitudeDelta: 0.008 }}
         onPress={(event) => setReportLocation(event.nativeEvent.coordinate)}
       >

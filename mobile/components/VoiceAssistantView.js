@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 
 function statusText(phase, words) {
@@ -37,6 +37,7 @@ export default function VoiceAssistantView({
   onRetry,
   onClose,
 }) {
+  const { styles } = useTheme();
   const working = phase === "processing" || phase === "recording";
   const waiting = working || phase === "prompt";
 

@@ -8,6 +8,7 @@ export const STORAGE_KEYS = {
   vibration: "vibration",
   language: "voiceLanguage",
   slopeZero: "navable.slopeZero.v1",
+  appearance: "navable.appearance.v1",
 };
 
 // Hazard types the backend accepts, with a readable label and a MaterialCommunityIcons icon.

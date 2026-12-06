@@ -1,10 +1,11 @@
 import { Text, View } from "react-native";
 
 import { issueMessage } from "../lib/routes";
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 
 // Warnings about community reports on the chosen route and on the standard route.
 export default function ReportNotices({ onRoute, avoided, maxOnRoute = 3, maxAvoided = 2 }) {
+  const { styles } = useTheme();
   return (
     <>
       {onRoute.length > 0 && (

@@ -15,11 +15,20 @@ import NavigateScreen from "./screens/NavigateScreen";
 import ReportScreen from "./screens/ReportScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import SlopeScreen from "./screens/SlopeScreen";
-import { styles } from "./theme";
+import useTheme, { ThemeProvider } from "./hooks/useTheme";
 
 const TABS = ["Navigate", "Report", "Slope", "Settings"];
 
 export default function App() {
+  return (
+    <ThemeProvider>
+      <NavAble />
+    </ThemeProvider>
+  );
+}
+
+function NavAble() {
+  const { colors, styles } = useTheme();
   const [tab, setTab] = useState("Navigate");
   const [voiceMode, setVoiceMode] = useState(null);
 
@@ -137,7 +146,7 @@ export default function App() {
 
   return (
     <View style={styles.page}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={colors.statusBar} backgroundColor={colors.bg} />
       {voiceMode && (
         <VoiceAssistant
           mode={voiceMode}

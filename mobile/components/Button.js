@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
 
-import { COLORS, styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 
 export default function Button({
   label,
@@ -14,10 +14,11 @@ export default function Button({
   role = "button",
   style,
 }) {
-  let textColor = COLORS.ink;
-  if (selected) textColor = "white";
-  else if (destructive && iconOnly) textColor = COLORS.red;
-  else if (destructive) textColor = COLORS.red;
+  const { colors, styles } = useTheme();
+  let textColor = colors.ink;
+  if (selected) textColor = colors.onAccent;
+  else if (destructive && iconOnly) textColor = colors.red;
+  else if (destructive) textColor = colors.red;
 
   return (
     <Pressable

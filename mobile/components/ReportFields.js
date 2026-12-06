@@ -1,13 +1,14 @@
 import { Switch, Text, TextInput, View } from "react-native";
 
 import { HAZARD_TYPES, REPORT_EXPIRY_OPTIONS } from "../constants";
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 
 const SEVERITIES = [1, 2, 3, 4, 5];
 
 // The editable details of a barrier report: type, severity, closure, width, notes, expiry.
 export default function ReportFields({ draft }) {
+  const { styles } = useTheme();
   const {
     hazardType,
     setHazardType,

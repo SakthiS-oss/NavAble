@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 
-import { styles } from "../theme";
+import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 
 export const defaultCapabilities = (profile) => ({
@@ -15,6 +15,7 @@ export const defaultCapabilities = (profile) => ({
   unknown_policy: "warn",
 });
 export default function CapabilitiesEditor({ value, onChange }) {
+  const { styles } = useTheme();
   const update = (key, next) => onChange({ ...value, [key]: next });
   const number = (key, label, max) => (
     <NumberField
@@ -79,6 +80,7 @@ export default function CapabilitiesEditor({ value, onChange }) {
 }
 
 function NumberField({ value, onChange, label, max, positive }) {
+  const { styles } = useTheme();
   const [text, setText] = useState(value === null ? "" : String(value));
   useEffect(() => {
     if ((text === "" ? null : Number(text)) !== value) setText(value === null ? "" : String(value));
