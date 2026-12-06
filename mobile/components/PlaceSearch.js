@@ -5,6 +5,7 @@ import { uniquePlaces } from "../lib/placeResults";
 import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 const searchCache = new Map();
 export default function PlaceSearch({ places = [], label, selected, onSelect, api }) {
@@ -82,7 +83,7 @@ export default function PlaceSearch({ places = [], label, selected, onSelect, ap
       setResults(matches);
       if (!matches.length && !localMatches.length) setError(t("search.noMatches"));
     } catch (failure) {
-      if (requestVersion === version.current) setError(failure.message);
+      if (requestVersion === version.current) setError(userMessage(failure, "search.failed", t));
     } finally {
       if (requestVersion === version.current) setBusy(false);
     }

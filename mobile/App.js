@@ -1,7 +1,8 @@
 import * as Speech from "expo-speech";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StatusBar, Text, View } from "react-native";
+import { Component, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, View } from "react-native";
 
+import Button from "./components/Button";
 import MapPanel from "./components/MapPanel";
 import VoiceAssistant from "./components/VoiceAssistant";
 import useApi from "./hooks/useApi";
@@ -23,8 +24,41 @@ const TABS = ["Navigate", "Report", "Slope", "Settings"];
 export default function App() {
   return (
     <ThemeProvider>
-      <NavAble />
+      <CrashGuard>
+        <NavAble />
+      </CrashGuard>
     </ThemeProvider>
+  );
+}
+
+// If a screen crashes, show a calm message with a way back instead of a blank screen.
+class CrashGuard extends Component {
+  state = { crashed: false };
+
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+
+  componentDidCatch(error, info) {
+    console.error("NavAble crashed", error, info?.componentStack);
+  }
+
+  render() {
+    if (!this.state.crashed) return this.props.children;
+    return <CrashScreen onRetry={() => this.setState({ crashed: false })} />;
+  }
+}
+
+function CrashScreen({ onRetry }) {
+  const { styles } = useTheme();
+  return (
+    <SafeAreaView style={styles.page}>
+      <View style={styles.scroll}>
+        <Text style={styles.title}>{t("error.crashTitle")}</Text>
+        <Text style={styles.body}>{t("error.crashBody")}</Text>
+        <Button label={t("error.tryAgain")} selected onPress={onRetry} />
+      </View>
+    </SafeAreaView>
   );
 }
 
@@ -181,9 +215,14 @@ function NavAble() {
         onToggleVoice={toggleVoice}
         onCancelRoute={planner.cancelRoute}
       />
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {screens[tab]}
-      </ScrollView>
+      {/* Keeps the screen below the status bar and notch; the tab bar stays at the bottom. */}
+      <SafeAreaView
+        style={{ flex: 1, paddingTop: Platform.OS === "android" ? StatusBar.currentHeight : 0 }}
+      >
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          {screens[tab]}
+        </ScrollView>
+      </SafeAreaView>
       <View style={styles.tabs}>
         {TABS.map((name) => (
           <Pressable

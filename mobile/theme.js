@@ -123,7 +123,7 @@ function makeStyles(c) {
     },
     reportWarningTitle: { fontSize: 16, fontWeight: "900", color: c.warningText, marginBottom: 4 },
     page: { flex: 1, backgroundColor: c.bg },
-    scroll: { paddingHorizontal: 18, paddingTop: 34, paddingBottom: 30 },
+    scroll: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 30 },
     title: { fontSize: 30, fontWeight: "900", letterSpacing: -0.8, color: c.ink },
     label: {
       fontSize: 17,

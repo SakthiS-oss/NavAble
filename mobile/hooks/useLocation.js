@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { getCurrentFix } from "../lib/location";
 import { t } from "../lib/i18n";
+import { friendlyError, userMessage } from "../lib/errors";
 
 function toFix(position) {
   return {
@@ -31,24 +32,27 @@ export default function useLocation() {
     setLocationState(next);
   }
 
-  // Resolve with a fresh fix. Concurrent callers share one request.
-  function acquireLocation() {
+  // Resolve with a fresh fix. Concurrent callers share one request. A quiet request
+  // (a background refresh) leaves the "Getting location" state and errors alone.
+  function acquireLocation({ quiet = false } = {}) {
     if (pending.current) return pending.current;
-    setLocating(true);
-    setLocationError("");
+    if (!quiet) {
+      setLocating(true);
+      setLocationError("");
+    }
     abort.current = new AbortController();
     pending.current = (async () => {
       const result = await Location.requestForegroundPermissionsAsync();
       setPermission(result.status === "granted");
       if (result.status !== "granted") {
-        throw new Error(t("location.allow"));
+        throw friendlyError(t("location.allow"));
       }
       const here = toFix(await getCurrentFix(Location, null, abort.current.signal));
       setLocation(here);
       return here;
     })()
       .catch((error) => {
-        setLocationError(error.message);
+        if (!quiet) setLocationError(userMessage(error, "error.locationFailed", t));
         throw error;
       })
       .finally(() => {

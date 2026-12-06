@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 
 import { HAZARD_POLL_MS } from "../constants";
+import { recentFix } from "../lib/location";
 import { placeToLatLng, routeWithChoice, toLatLng, validChoice } from "../lib/routes";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 const FIT_PADDING = { top: 40, right: 35, bottom: 40, left: 35 };
 
@@ -123,8 +125,9 @@ export default function useRoutePlanner({ backend, location, preferences, navRef
     } catch (error) {
       if (myGeneration === generation.current) {
         setRoute(null);
-        setRouteError(error.message);
-        setApiMessage(error.message);
+        const message = userMessage(error, "plan.failed", t);
+        setRouteError(message);
+        setApiMessage(message);
         if (navigating()) navRef.current.endNavigation();
       }
     } finally {
@@ -159,10 +162,16 @@ export default function useRoutePlanner({ backend, location, preferences, navRef
     const requestGeneration = generation.current;
     let from = placeToLatLng(origin);
     if (!from) {
+      // Start from the saved position when it is recent instead of waiting for new GPS,
+      // and refresh it in the background for the next request.
+      from = recentFix(location.locationRef.current);
+      if (from) location.acquireLocation({ quiet: true }).catch(() => {});
+    }
+    if (!from) {
       try {
         from = await location.acquireLocation();
       } catch (error) {
-        setRouteError(t("plan.locationError", { message: error.message }));
+        setRouteError(userMessage(error, "error.locationFailed", t));
         return;
       }
     }

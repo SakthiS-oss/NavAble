@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const { requestJson } = await import(
+const { ApiError, requestJson } = await import(
   "data:text/javascript;base64," +
     readFileSync(new URL("../mobile/lib/api.js", import.meta.url)).toString("base64")
 );
-test("timeout distinguishes waiting for headers from a stalled response body", async () => {
+test("timeouts reject with a timeout kind and abort the request", async () => {
   const original = global.fetch;
   try {
     let signal;
@@ -13,20 +13,42 @@ test("timeout distinguishes waiting for headers from a stalled response body", a
       signal = options.signal;
       return new Promise(() => {});
     };
-    await assert.rejects(
-      requestJson("http://test", "/route/personalized", {}, 10),
-      /waiting for the server response/,
-    );
-    assert.equal(signal.aborted, true);
-    global.fetch = async () => ({
-      ok: true,
-      headers: { get: () => "app;dur=372" },
-      json: () => new Promise(() => {}),
+    await assert.rejects(requestJson("http://test", "/route/personalized", {}, 10), {
+      kind: "timeout",
     });
-    await assert.rejects(
-      requestJson("http://test", "/route/personalized", {}, 10),
-      /receiving the response body.*372/,
-    );
+    assert.equal(signal.aborted, true);
+    global.fetch = async () => ({ ok: true, json: () => new Promise(() => {}) });
+    await assert.rejects(requestJson("http://test", "/route/personalized", {}, 10), {
+      kind: "timeout",
+    });
+  } finally {
+    global.fetch = original;
+  }
+});
+test("failures say what went wrong without exposing it as the message to show", async () => {
+  const original = global.fetch;
+  const respond = (status, body) => async () => ({
+    ok: status < 400,
+    status,
+    json: async () => {
+      if (body === undefined) throw new SyntaxError("Unexpected token <");
+      return body;
+    },
+  });
+  try {
+    global.fetch = async () => {
+      throw new TypeError("Network request failed");
+    };
+    await assert.rejects(requestJson("http://test", "/health"), { kind: "offline" });
+    global.fetch = respond(500, undefined);
+    await assert.rejects(requestJson("http://test", "/route"), { kind: "server", status: 500 });
+    global.fetch = respond(429, { detail: "Too many searches" });
+    await assert.rejects(requestJson("http://test", "/places/search"), { kind: "busy" });
+    global.fetch = respond(422, { detail: [{ loc: ["body"], msg: "Field required" }] });
+    const error = await requestJson("http://test", "/report").catch((e) => e);
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.kind, "rejected");
+    assert.equal(error.status, 422);
   } finally {
     global.fetch = original;
   }
@@ -59,7 +81,7 @@ test("null timeout installs no deadline and permits manual cancellation", async 
     );
     assert.equal(timers, 0);
     controller.abort();
-    await assert.rejects(request, /canceled/);
+    await assert.rejects(request, { kind: "canceled" });
   } finally {
     global.fetch = original;
     global.setTimeout = originalTimer;

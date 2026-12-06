@@ -17,6 +17,7 @@ import {
   vibrateWarning,
 } from "./navigationHelpers";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 // Step-by-step navigation along the selected route: GPS tracking, spoken directions,
 // hazard warnings, vibration cues and rerouting when the traveler leaves the route.
@@ -272,7 +273,7 @@ export default function useNavigation({
       watch.current = null;
       setNavigating(false);
       setGpsLocked(false);
-      Alert.alert(t("guide.couldNotStart"), error.message || t("guide.checkPermission"));
+      Alert.alert(t("guide.couldNotStart"), userMessage(error, "guide.checkPermission", t));
     } finally {
       setStarting(false);
     }

@@ -6,6 +6,7 @@ import { defaultCapabilities } from "../components/CapabilitiesEditor";
 import { PROFILES, STORAGE_KEYS } from "../constants";
 import { LANGUAGES } from "../lib/voiceLanguage";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 // The traveler's saved mobility profile and voice/vibration preferences.
 export default function useProfile() {
@@ -91,7 +92,9 @@ export default function useProfile() {
       setProfileMessage(t("settings.saved"));
       onSaved?.();
     } catch (error) {
-      setProfileMessage(t("settings.saveError", { message: error.message }));
+      setProfileMessage(
+        t("settings.saveError", { message: userMessage(error, "error.generic", t) }),
+      );
     } finally {
       setSaving(false);
     }

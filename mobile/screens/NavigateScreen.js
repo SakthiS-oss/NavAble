@@ -11,14 +11,13 @@ import { LANGUAGES } from "../lib/voiceLanguage";
 import useTheme from "../hooks/useTheme";
 import { t } from "../lib/i18n";
 
-function StatusPill({ online }) {
+// Shown only when the app cannot reach the server; a working connection needs no badge.
+function OfflinePill() {
   const { styles } = useTheme();
   return (
-    <View style={[styles.statusPill, online ? styles.statusOnline : styles.statusOffline]}>
-      <View style={[styles.statusDot, online ? styles.dotOnline : styles.dotOffline]} />
-      <Text style={[styles.status, online ? styles.good : styles.bad]}>
-        {online ? t("nav.connected") : t("nav.offline")}
-      </Text>
+    <View style={[styles.statusPill, styles.statusOffline]}>
+      <View style={[styles.statusDot, styles.dotOffline]} />
+      <Text style={[styles.status, styles.bad]}>{t("nav.offline")}</Text>
     </View>
   );
 }
@@ -77,10 +76,10 @@ export default function NavigateScreen({
           <Text style={styles.eyebrow}>{t("nav.eyebrow")}</Text>
           <Text style={styles.title}>{t("nav.title")}</Text>
         </View>
-        <StatusPill online={backend.online} />
+        {backend.online === false && <OfflinePill />}
       </View>
       <Text style={styles.subtitle}>{t("nav.subtitle")}</Text>
-      {!backend.online && <Text style={styles.offline}>{t("nav.connectBackend")}</Text>}
+      {backend.online === false && <Text style={styles.offline}>{t("nav.connectBackend")}</Text>}
 
       <Button label={voiceWords.voice} icon="microphone" selected onPress={onVoice} />
       <Text style={styles.caption}>{t("nav.languageHint", { language: languageName })}</Text>

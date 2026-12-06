@@ -13,12 +13,11 @@ export default {
   "common.severity": "{label} · gravedad {severity}/5",
   "common.attribution": "© colaboradores de OpenStreetMap · terreno USGS",
 
-  "nav.connected": "Conectado",
   "nav.offline": "Sin conexión",
   "nav.title": "Navegar",
   "nav.eyebrow": "NAVABLE · CAMPUS UMD",
   "nav.subtitle": "Un camino mejor empieza por lo que necesitas.",
-  "nav.connectBackend": "Conéctate al servidor para buscar rutas.",
+  "nav.connectBackend": "No tienes conexión. Conéctate a internet para buscar rutas.",
   "nav.languageHint": "{language} · Cambia el idioma en Ajustes",
   "nav.start": "Inicio",
   "nav.destination": "Destino",
@@ -72,8 +71,7 @@ export default {
   "issue.mappedFeature": "Elemento del camino en el mapa",
   "issue.possible":
     "Posible problema con {subject}; quizá sea mejor evitar esta ruta. Este reporte comunitario no está verificado.",
-  "issue.confidence":
-    " Peso de confianza: {percent} %; una heurística para priorizar, no una calificación de seguridad.",
+  "issue.confidence": " Confianza del reporte: {percent} %.",
   "issue.subject.stairs": "una escalera",
   "issue.subject.steep_slope": "una pendiente pronunciada",
   "issue.subject.rough_surface": "una superficie irregular",
@@ -148,18 +146,16 @@ export default {
   "guide.servicesOffBody":
     "Activa los servicios de ubicación y vuelve a intentar iniciar la navegación.",
 
-  "plan.requesting": "Solicitando ruta al servidor…",
+  "plan.requesting": "Buscando una ruta…",
   "plan.noMatchTitle": "Ninguna ruta se ajusta a tu perfil",
   "plan.noMatchBody":
     "La navegación se detuvo porque ninguna ruta cumple tus restricciones. La ruta a pie estándar seguirá visible como referencia.",
   "plan.chooseDestination": "Elige un destino antes de buscar una ruta.",
-  "plan.locationError": "Ubicación: {message}",
-  "api.connected": "Conectado al servidor de NavAble",
-  "api.offline": "Servidor sin conexión. Revisa la dirección de la API y el Wi-Fi.",
-  "api.noPlaces": "El servidor no devolvió destinos del campus.",
-  "api.placesError": "No se pudieron cargar los destinos del campus: {reason}",
+  "api.connected": "Conectado a NavAble",
+  "api.offline": "No se puede conectar con NavAble. Revisa tu conexión a internet.",
+  "api.noPlaces": "No se pudieron cargar los lugares del campus. Aún puedes buscar por nombre.",
   "location.allow":
-    "Permite el acceso a la ubicación para Expo Go en los ajustes del teléfono para usar Mi ubicación.",
+    "Permite el acceso a la ubicación para NavAble en los ajustes del teléfono para usar Mi ubicación.",
 
   "search.a11yStart": "Buscar lugares de inicio",
   "search.a11yDestination": "Buscar lugares de destino",
@@ -231,7 +227,7 @@ export default {
 
   "list.deleteTitle": "¿Eliminar este reporte de la comunidad?",
   "list.deleteBody":
-    "{label} · gravedad {severity}/5. Esto elimina el reporte para todas las personas que usan este servidor.",
+    "{label} · gravedad {severity}/5. Esto elimina el reporte para todas las personas.",
   "list.deleteConfirm": "Eliminar reporte",
   "list.empty": "No hay reportes activos de la comunidad.",
   "list.noDescription": "Sin descripción.",
@@ -323,4 +319,25 @@ export default {
   "voice.recognizedA11y": "Voz reconocida",
   "voice.privacy":
     "La entrada de voz envía cada grabación a OpenAI a través de NavAble para transcribirla. NavAble no guarda las grabaciones. Continúa para permitir el acceso al micrófono. En iPhone, la voz necesita el modo silencio desactivado.",
+
+  "error.offline":
+    "No se puede conectar con NavAble. Revisa tu conexión a internet e inténtalo de nuevo.",
+  "error.timeout": "Está tardando demasiado. Inténtalo de nuevo.",
+  "error.server": "Algo salió mal por nuestra parte. Inténtalo de nuevo en un momento.",
+  "error.busy": "Hay demasiadas solicitudes ahora. Espera un momento e inténtalo de nuevo.",
+  "error.generic": "Algo salió mal. Inténtalo de nuevo.",
+  "error.locationOff":
+    "Los servicios de ubicación están desactivados. Actívalos en los ajustes del teléfono o busca un lugar de inicio.",
+  "error.locationTimeout":
+    "No se pudo encontrar tu ubicación exacta. Prueba al aire libre o cerca de una ventana, o busca un lugar de inicio.",
+  "error.locationFailed": "No se pudo obtener tu ubicación. Busca un lugar de inicio.",
+  "error.crashTitle": "Algo salió mal",
+  "error.crashBody": "NavAble tuvo un problema inesperado. Tu perfil guardado está a salvo.",
+  "error.tryAgain": "Intentar de nuevo",
+  "search.failed": "La búsqueda no funciona en este momento. Inténtalo de nuevo.",
+  "plan.failed": "No se encontró una ruta entre estos lugares. Prueba con otro inicio o destino.",
+  "report.aiFailed":
+    "No se pudo analizar esta foto. Aún puedes elegir el tipo de barrera tú mismo.",
+  "report.sendFailed": "Tu reporte no se envió. Revisa los datos e inténtalo de nuevo.",
+  "report.deleteFailed": "No se pudo eliminar este reporte. Inténtalo de nuevo.",
 };

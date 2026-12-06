@@ -7,6 +7,7 @@ import Button from "../components/Button";
 import { GENTLE_SLOPE_PCT, MAX_RAMP_SLOPE_PCT, STORAGE_KEYS } from "../constants";
 import useTheme from "../hooks/useTheme";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 const SAMPLE_INTERVAL_MS = 100;
 const SMOOTHING_SAMPLES = 10; // About one second of readings.
@@ -106,7 +107,7 @@ export default function SlopeScreen({ backend, location, onReportsChanged }) {
       await onReportsChanged();
       Alert.alert(t("slope.savedTitle"), t("slope.savedBody"));
     } catch (error) {
-      Alert.alert(t("slope.saveError"), error.message);
+      Alert.alert(t("slope.saveError"), userMessage(error, "error.generic", t));
     } finally {
       setSaving(false);
     }

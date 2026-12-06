@@ -13,12 +13,11 @@ export default {
   "common.severity": "{label} · الخطورة {severity}/5",
   "common.attribution": "© مساهمو OpenStreetMap · تضاريس USGS",
 
-  "nav.connected": "متصل",
   "nav.offline": "غير متصل",
   "nav.title": "التنقل",
   "nav.eyebrow": "NAVABLE · حرم UMD",
   "nav.subtitle": "الطريق الأفضل يبدأ بما تحتاجه.",
-  "nav.connectBackend": "اتصل بالخادم للعثور على المسارات.",
+  "nav.connectBackend": "أنت غير متصل. اتصل بالإنترنت للعثور على المسارات.",
   "nav.languageHint": "{language} · غيّر اللغة من الإعدادات",
   "nav.start": "البداية",
   "nav.destination": "الوجهة",
@@ -69,7 +68,7 @@ export default {
   "issue.mappedFeature": "عنصر طريق على الخريطة",
   "issue.possible":
     "مشكلة محتملة في {subject}؛ قد يكون من الأفضل تجنب هذا المسار. هذا البلاغ المجتمعي غير موثّق.",
-  "issue.confidence": " وزن الثقة: {percent}%؛ تقدير لترتيب الأولويات، وليس تقييمًا للسلامة.",
+  "issue.confidence": " موثوقية البلاغ: {percent}%.",
   "issue.subject.stairs": "درج",
   "issue.subject.steep_slope": "منحدر شديد",
   "issue.subject.rough_surface": "سطح وعر",
@@ -141,17 +140,15 @@ export default {
   "guide.servicesOffTitle": "خدمات الموقع متوقفة",
   "guide.servicesOffBody": "شغّل خدمات الموقع، ثم حاول بدء التنقل مرة أخرى.",
 
-  "plan.requesting": "جارٍ طلب المسار من الخادم…",
+  "plan.requesting": "جارٍ البحث عن مسار…",
   "plan.noMatchTitle": "لا يوجد مسار يناسب ملفك",
   "plan.noMatchBody":
     "توقف التنقل لأنه لا يوجد مسار يلتزم بالقيود التي اخترتها. سيبقى مسار المشي العادي ظاهرًا كمرجع.",
   "plan.chooseDestination": "اختر وجهة قبل البحث عن مسار.",
-  "plan.locationError": "الموقع: {message}",
-  "api.connected": "متصل بخادم NavAble",
-  "api.offline": "الخادم غير متصل. تحقّق من عنوان API وشبكة Wi-Fi.",
-  "api.noPlaces": "لم يُرجع الخادم أي وجهات في الحرم الجامعي.",
-  "api.placesError": "تعذّر تحميل وجهات الحرم الجامعي: {reason}",
-  "location.allow": "اسمح لتطبيق Expo Go بالوصول إلى الموقع من إعدادات الهاتف لاستخدام «موقعي».",
+  "api.connected": "متصل بـ NavAble",
+  "api.offline": "تعذّر الوصول إلى NavAble. تحقّق من اتصالك بالإنترنت.",
+  "api.noPlaces": "تعذّر تحميل أماكن الحرم الجامعي. لا يزال بإمكانك البحث بالاسم.",
+  "location.allow": "اسمح لتطبيق NavAble بالوصول إلى الموقع من إعدادات الهاتف لاستخدام «موقعي».",
 
   "search.a11yStart": "ابحث عن أماكن البداية",
   "search.a11yDestination": "ابحث عن أماكن الوجهة",
@@ -220,8 +217,7 @@ export default {
   "expiry.168": "أسبوع واحد",
 
   "list.deleteTitle": "حذف هذا البلاغ المجتمعي؟",
-  "list.deleteBody":
-    "{label} · الخطورة {severity}/5. سيؤدي هذا إلى حذف البلاغ لكل من يستخدم هذا الخادم.",
+  "list.deleteBody": "{label} · الخطورة {severity}/5. سيؤدي هذا إلى حذف البلاغ للجميع.",
   "list.deleteConfirm": "حذف البلاغ",
   "list.empty": "لا توجد بلاغات مجتمعية نشطة.",
   "list.noDescription": "لا يوجد وصف.",
@@ -312,4 +308,22 @@ export default {
   "voice.recognizedA11y": "الكلام المُتعرَّف عليه",
   "voice.privacy":
     "يرسل الإدخال الصوتي كل تسجيل إلى OpenAI عبر NavAble لتحويله إلى نص. لا يحتفظ NavAble بالتسجيلات. تابع للسماح بالوصول إلى الميكروفون. على iPhone، يتطلب الصوت إيقاف الوضع الصامت.",
+
+  "error.offline": "تعذّر الوصول إلى NavAble. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.",
+  "error.timeout": "يستغرق الأمر وقتًا طويلًا. يُرجى المحاولة مرة أخرى.",
+  "error.server": "حدث خطأ من جهتنا. يُرجى المحاولة بعد قليل.",
+  "error.busy": "هناك طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.",
+  "error.generic": "حدث خطأ ما. يُرجى المحاولة مرة أخرى.",
+  "error.locationOff": "خدمات الموقع متوقفة. شغّلها من إعدادات الهاتف، أو ابحث عن مكان للبداية.",
+  "error.locationTimeout":
+    "تعذّر تحديد موقعك بدقة. جرّب في الخارج أو بالقرب من نافذة، أو ابحث عن مكان للبداية.",
+  "error.locationFailed": "تعذّر الحصول على موقعك. ابحث عن مكان للبداية بدلًا من ذلك.",
+  "error.crashTitle": "حدث خطأ ما",
+  "error.crashBody": "واجه NavAble مشكلة غير متوقعة. ملفك المحفوظ بأمان.",
+  "error.tryAgain": "حاول مرة أخرى",
+  "search.failed": "البحث لا يعمل الآن. يُرجى المحاولة مرة أخرى.",
+  "plan.failed": "تعذّر العثور على مسار بين هذين المكانين. جرّب نقطة بداية أو وجهة مختلفة.",
+  "report.aiFailed": "تعذّر فحص هذه الصورة. لا يزال بإمكانك اختيار نوع العائق بنفسك.",
+  "report.sendFailed": "لم يُرسَل بلاغك. تحقّق من التفاصيل وحاول مرة أخرى.",
+  "report.deleteFailed": "تعذّر حذف هذا البلاغ. يُرجى المحاولة مرة أخرى.",
 };

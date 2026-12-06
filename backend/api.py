@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -74,6 +74,16 @@ app = FastAPI(title="NavAble API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(GZipMiddleware, minimum_size=500)
 app.mount("/photos", StaticFiles(directory=config.PHOTOS_DIR, check_dir=False), name="photos")
+
+
+GENERIC_FAILURE = "Something went wrong. Please try again."
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request, error):
+    """Log unexpected failures and answer with a plain message, never internal details."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": GENERIC_FAILURE})
 
 
 @app.middleware("http")
@@ -139,7 +149,7 @@ def _compare_or_error(start, end, profile):
         raise HTTPException(400, detail=str(error)) from error
     except Exception as error:
         logger.exception("Routing failed")
-        raise HTTPException(503, detail=f"Routing unavailable: {error}") from error
+        raise HTTPException(503, detail="Routing is unavailable right now.") from error
 
 
 def _require_profile(name):

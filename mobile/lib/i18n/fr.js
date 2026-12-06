@@ -13,12 +13,12 @@ export default {
   "common.severity": "{label} · gravité {severity}/5",
   "common.attribution": "© contributeurs OpenStreetMap · relief USGS",
 
-  "nav.connected": "Connecté",
   "nav.offline": "Hors ligne",
   "nav.title": "Naviguer",
   "nav.eyebrow": "NAVABLE · CAMPUS UMD",
   "nav.subtitle": "Un meilleur chemin commence par vos besoins.",
-  "nav.connectBackend": "Connectez-vous au serveur pour trouver des itinéraires.",
+  "nav.connectBackend":
+    "Vous êtes hors ligne. Connectez-vous à Internet pour trouver des itinéraires.",
   "nav.languageHint": "{language} · Changez la langue dans Réglages",
   "nav.start": "Départ",
   "nav.destination": "Destination",
@@ -72,8 +72,7 @@ export default {
   "issue.mappedFeature": "Élément du chemin cartographié",
   "issue.possible":
     "Problème possible : {subject} ; il vaut peut-être mieux éviter cet itinéraire. Ce signalement communautaire n’est pas vérifié.",
-  "issue.confidence":
-    " Poids de confiance : {percent} % ; une heuristique de priorité, pas une évaluation de sécurité.",
+  "issue.confidence": " Fiabilité du signalement : {percent} %.",
   "issue.subject.stairs": "un escalier",
   "issue.subject.steep_slope": "une pente raide",
   "issue.subject.rough_surface": "une surface irrégulière",
@@ -149,18 +148,17 @@ export default {
   "guide.servicesOffBody":
     "Activez le service de localisation, puis réessayez de démarrer la navigation.",
 
-  "plan.requesting": "Demande d’itinéraire au serveur…",
+  "plan.requesting": "Recherche d’un itinéraire…",
   "plan.noMatchTitle": "Aucun itinéraire ne correspond à votre profil",
   "plan.noMatchBody":
     "La navigation s’est arrêtée, car aucun itinéraire ne respecte vos restrictions. L’itinéraire de marche standard reste affiché pour référence.",
   "plan.chooseDestination": "Choisissez une destination avant de chercher un itinéraire.",
-  "plan.locationError": "Position : {message}",
-  "api.connected": "Connecté au serveur NavAble",
-  "api.offline": "Serveur hors ligne. Vérifiez l’adresse de l’API et le Wi-Fi.",
-  "api.noPlaces": "Le serveur n’a renvoyé aucune destination du campus.",
-  "api.placesError": "Impossible de charger les destinations du campus : {reason}",
+  "api.connected": "Connecté à NavAble",
+  "api.offline": "Impossible de joindre NavAble. Vérifiez votre connexion Internet.",
+  "api.noPlaces":
+    "Les lieux du campus n’ont pas pu être chargés. Vous pouvez toujours chercher par nom.",
   "location.allow":
-    "Autorisez l’accès à la position pour Expo Go dans les réglages du téléphone pour utiliser Ma position.",
+    "Autorisez l’accès à la position pour NavAble dans les réglages du téléphone pour utiliser Ma position.",
 
   "search.a11yStart": "Rechercher un lieu de départ",
   "search.a11yDestination": "Rechercher un lieu de destination",
@@ -234,7 +232,7 @@ export default {
 
   "list.deleteTitle": "Supprimer ce signalement ?",
   "list.deleteBody":
-    "{label} · gravité {severity}/5. Le signalement sera supprimé pour tous les utilisateurs de ce serveur.",
+    "{label} · gravité {severity}/5. Le signalement sera supprimé pour tout le monde.",
   "list.deleteConfirm": "Supprimer le signalement",
   "list.empty": "Aucun signalement actif de la communauté.",
   "list.noDescription": "Aucune description.",
@@ -328,4 +326,27 @@ export default {
   "voice.recognizedA11y": "Parole reconnue",
   "voice.privacy":
     "La saisie vocale envoie chaque enregistrement à OpenAI via NavAble pour la transcription. NavAble ne conserve pas les enregistrements. Continuez pour autoriser l’accès au micro. Sur iPhone, la voix nécessite que le mode silencieux soit désactivé.",
+
+  "error.offline": "Impossible de joindre NavAble. Vérifiez votre connexion Internet et réessayez.",
+  "error.timeout": "Cela prend trop de temps. Veuillez réessayer.",
+  "error.server": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+  "error.busy": "Trop de demandes en ce moment. Patientez un instant et réessayez.",
+  "error.generic": "Un problème est survenu. Veuillez réessayer.",
+  "error.locationOff":
+    "Le service de localisation est désactivé. Activez-le dans les réglages du téléphone ou cherchez un lieu de départ.",
+  "error.locationTimeout":
+    "Impossible de trouver votre position exacte. Essayez dehors ou près d’une fenêtre, ou cherchez un lieu de départ.",
+  "error.locationFailed": "Impossible d’obtenir votre position. Cherchez plutôt un lieu de départ.",
+  "error.crashTitle": "Un problème est survenu",
+  "error.crashBody":
+    "NavAble a rencontré un problème inattendu. Votre profil enregistré est intact.",
+  "error.tryAgain": "Réessayer",
+  "search.failed": "La recherche ne fonctionne pas pour le moment. Veuillez réessayer.",
+  "plan.failed":
+    "Aucun itinéraire trouvé entre ces lieux. Essayez un autre départ ou une autre destination.",
+  "report.aiFailed":
+    "Impossible d’analyser cette photo. Vous pouvez quand même choisir vous-même le type d’obstacle.",
+  "report.sendFailed":
+    "Votre signalement n’a pas été envoyé. Vérifiez les informations et réessayez.",
+  "report.deleteFailed": "Ce signalement n’a pas pu être supprimé. Veuillez réessayer.",
 };

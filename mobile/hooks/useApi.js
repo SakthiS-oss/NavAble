@@ -3,10 +3,12 @@ import { useCallback, useRef, useState } from "react";
 import { API_BASE_URL } from "../config";
 import { requestJson } from "../lib/api";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 // Backend connection state plus the shared places and hazard lists.
 export default function useApi() {
-  const [online, setOnline] = useState(false);
+  // null until the first check finishes, so the app does not flash "Offline" on launch.
+  const [online, setOnline] = useState(null);
   const [apiMessage, setApiMessage] = useState("");
   const [photoAiAvailable, setPhotoAiAvailable] = useState(false);
   const [places, setPlaces] = useState([]);
@@ -47,8 +49,7 @@ export default function useApi() {
       setPlaces(placesResult.value);
       setPlacesError(placesResult.value.length ? "" : t("api.noPlaces"));
     } else {
-      const reason = placesResult.reason?.message || "unexpected response";
-      setPlacesError(t("api.placesError", { reason }));
+      setPlacesError(userMessage(placesResult.reason, "api.noPlaces", t));
     }
     if (hazardsResult.status === "fulfilled" && Array.isArray(hazardsResult.value)) {
       setHazards(hazardsResult.value);

@@ -18,12 +18,11 @@ export default {
   "common.attribution": "© OpenStreetMap contributors · USGS terrain",
 
   // Navigate screen
-  "nav.connected": "Connected",
   "nav.offline": "Offline",
   "nav.title": "Navigate",
   "nav.eyebrow": "NAVABLE · UMD CAMPUS",
   "nav.subtitle": "A better path starts with what you need.",
-  "nav.connectBackend": "Connect to the backend to find routes.",
+  "nav.connectBackend": "You're offline. Connect to the internet to find routes.",
   "nav.languageHint": "{language} · Change voice language in Settings",
   "nav.start": "Start",
   "nav.destination": "Destination",
@@ -79,8 +78,7 @@ export default {
   "issue.mappedFeature": "Mapped path feature",
   "issue.possible":
     "Possible issue with {subject}; it might be best to avoid this route. This community report is unverified.",
-  "issue.confidence":
-    " Confidence weight: {percent}%; a prioritization heuristic, not a safety rating.",
+  "issue.confidence": " Report confidence: {percent}%.",
   "issue.subject.stairs": "a staircase",
   "issue.subject.steep_slope": "a steep slope",
   "issue.subject.rough_surface": "a rough surface",
@@ -157,17 +155,15 @@ export default {
   "guide.servicesOffBody": "Turn on Location Services, then try starting navigation again.",
 
   // Route planning and connection messages
-  "plan.requesting": "Requesting route from backend…",
+  "plan.requesting": "Finding a route…",
   "plan.noMatchTitle": "No route matches your profile",
   "plan.noMatchBody":
     "Navigation stopped because no route meets your selected restrictions. The standard walking route will remain visible for reference.",
   "plan.chooseDestination": "Choose a destination before finding a route.",
-  "plan.locationError": "Location: {message}",
-  "api.connected": "Connected to NavAble backend",
-  "api.offline": "Backend offline. Check the API address and Wi-Fi.",
-  "api.noPlaces": "No campus destinations were returned by the backend.",
-  "api.placesError": "Could not load campus destinations: {reason}",
-  "location.allow": "Allow location access for Expo Go in your phone settings to use My location.",
+  "api.connected": "Connected to NavAble",
+  "api.offline": "Can't reach NavAble. Check your internet connection.",
+  "api.noPlaces": "Campus places couldn't be loaded. You can still search by name.",
+  "location.allow": "Allow location access for NavAble in your phone settings to use My location.",
 
   // Place search
   "search.a11yStart": "Search start places",
@@ -244,8 +240,7 @@ export default {
 
   // Community report list
   "list.deleteTitle": "Delete this community report?",
-  "list.deleteBody":
-    "{label} · severity {severity}/5. This removes the report for everyone using this backend.",
+  "list.deleteBody": "{label} · severity {severity}/5. This removes the report for everyone.",
   "list.deleteConfirm": "Delete report",
   "list.empty": "No active community reports.",
   "list.noDescription": "No description provided.",
@@ -342,4 +337,25 @@ export default {
   "voice.recognizedA11y": "Recognized speech",
   "voice.privacy":
     "Voice input sends each recording to OpenAI through NavAble for transcription. NavAble does not store recordings. Continue to allow microphone access. Spoken output on iPhone needs Silent Mode off.",
+
+  // Error messages
+  "error.offline": "Can't reach NavAble. Check your internet connection and try again.",
+  "error.timeout": "This is taking too long. Please try again.",
+  "error.server": "Something went wrong on our end. Please try again in a moment.",
+  "error.busy": "Too many requests right now. Wait a moment and try again.",
+  "error.generic": "Something went wrong. Please try again.",
+  "error.locationOff":
+    "Location Services are off. Turn them on in your phone settings, or search for a starting place.",
+  "error.locationTimeout":
+    "Couldn't find your exact location. Try moving outdoors or near a window, or search for a starting place.",
+  "error.locationFailed": "Couldn't get your location. Search for a starting place instead.",
+  "error.crashTitle": "Something went wrong",
+  "error.crashBody": "NavAble hit an unexpected problem. Your saved profile is safe.",
+  "error.tryAgain": "Try again",
+  "search.failed": "Search isn't working right now. Please try again.",
+  "plan.failed":
+    "Couldn't find a route between these places. Try a different start or destination.",
+  "report.aiFailed": "Couldn't check this photo. You can still choose the barrier type yourself.",
+  "report.sendFailed": "Your report wasn't sent. Check the details and try again.",
+  "report.deleteFailed": "This report couldn't be deleted. Please try again.",
 };

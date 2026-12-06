@@ -7,6 +7,7 @@ import * as Speech from "expo-speech";
 import { choiceNumber, isMyLocation, words } from "../lib/voiceLanguage";
 import VoiceAssistantView from "./VoiceAssistantView";
 import { t } from "../lib/i18n";
+import { friendlyError, userMessage } from "../lib/errors";
 
 // A recording counts as speech above this level (dBFS).
 const SPEECH_LEVEL_DB = -38;
@@ -55,7 +56,7 @@ export default function VoiceAssistant({ mode, language, api, onClose, onTrip, o
 
   const fail = (e) => {
     if (active.current) {
-      setError(e.message || t("voice.unavailable"));
+      setError(userMessage(e, "voice.unavailable", t));
       setPhase("error");
     }
   };
@@ -81,7 +82,7 @@ export default function VoiceAssistant({ mode, language, api, onClose, onTrip, o
     setError("");
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!permission.granted) throw new Error(t("voice.allowMic"));
+      if (!permission.granted) throw friendlyError(t("voice.allowMic"));
       await Speech.stop();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (!active.current) return;

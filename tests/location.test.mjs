@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const { getCurrentFix, usableFix } = await import(
+const { getCurrentFix, recentFix, usableFix } = await import(
   "data:text/javascript;base64," +
     readFileSync(new URL("../mobile/lib/location.js", import.meta.url)).toString("base64")
 );
@@ -99,4 +99,13 @@ test("GPS has no default deadline and cancellation removes a late subscription",
   } finally {
     global.setTimeout = originalTimer;
   }
+});
+test("a saved fix starts a route only while recent and accurate", () => {
+  const now = 1_000_000;
+  const saved = { latitude: 38.98, longitude: -76.94, accuracy: 20, timestamp: now - 60_000 };
+  assert.equal(recentFix(saved, now), saved);
+  assert.equal(recentFix({ ...saved, timestamp: now - 3 * 60_000 }, now), null);
+  assert.equal(recentFix({ ...saved, accuracy: 200 }, now), null);
+  assert.equal(recentFix({ ...saved, timestamp: now + 5_000 }, now), null);
+  assert.equal(recentFix(null, now), null);
 });

@@ -9,6 +9,7 @@ import ReportList from "../components/ReportList";
 import { MAX_CLEAR_WIDTH_M, UMD_CENTER } from "../constants";
 import useTheme from "../hooks/useTheme";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 const PHOTO_PART = (uri) => ({ uri, name: "barrier.jpg", type: "image/jpeg" });
 
@@ -68,7 +69,7 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
         setSeverity(result.severity);
       }
     } catch (error) {
-      Alert.alert(t("report.aiErrorTitle"), error.message);
+      Alert.alert(t("report.aiErrorTitle"), userMessage(error, "report.aiFailed", t));
     } finally {
       setAssessing(false);
     }
@@ -112,7 +113,7 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
       await onReportsChanged();
       Alert.alert(t("report.submittedTitle"), t("report.submittedBody"));
     } catch (error) {
-      Alert.alert(t("report.sendError"), error.message);
+      Alert.alert(t("report.sendError"), userMessage(error, "report.sendFailed", t));
     }
   }
 
@@ -122,7 +123,7 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
       backend.setHazards(backend.hazards.filter((h) => h.id !== hazard.id));
       await onReportsChanged();
     } catch (error) {
-      Alert.alert(t("report.deleteError"), error.message);
+      Alert.alert(t("report.deleteError"), userMessage(error, "report.deleteFailed", t));
     }
   }
 

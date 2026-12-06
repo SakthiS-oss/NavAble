@@ -7,6 +7,7 @@ import { PROFILE_PRESETS, profileLabel } from "../constants";
 import { LANGUAGES } from "../lib/voiceLanguage";
 import useTheme, { APPEARANCES } from "../hooks/useTheme";
 import { t } from "../lib/i18n";
+import { userMessage } from "../lib/errors";
 
 const APPEARANCE_ICONS = {
   light: "white-balance-sunny",
@@ -62,7 +63,9 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
             label={label}
             selected={profile.language === code}
             onPress={() =>
-              profile.chooseLanguage(code).catch((error) => profile.setVoiceNotice(error.message))
+              profile
+                .chooseLanguage(code)
+                .catch((error) => profile.setVoiceNotice(userMessage(error, "error.generic", t)))
             }
           />
         ))}
@@ -152,11 +155,16 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
         onChange={profile.changeVibration}
       />
 
-      <Button label={t("settings.checkConnection")} icon="lan-connect" onPress={backend.ping} />
-      <Text style={styles.caption}>{backend.apiMessage}</Text>
-      <Text style={styles.caption}>
-        {t("settings.backend", { url: API_BASE_URL || t("settings.notConfigured") })}
-      </Text>
+      {/* Server details are for development builds only. */}
+      {__DEV__ && (
+        <>
+          <Button label={t("settings.checkConnection")} icon="lan-connect" onPress={backend.ping} />
+          <Text style={styles.caption}>{backend.apiMessage}</Text>
+          <Text style={styles.caption}>
+            {t("settings.backend", { url: API_BASE_URL || t("settings.notConfigured") })}
+          </Text>
+        </>
+      )}
     </>
   );
 }

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import time
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
@@ -48,6 +49,24 @@ def collection(bulk=False):
     ]["campus_places"]
 
 
+# After MongoDB fails, use the snapshot for this long instead of waiting on every request
+# for the connection to time out.
+RETRY_AFTER_S = 60.0
+_down_until = 0.0
+
+
+def available_collection():
+    """The place collection, or None when MongoDB is not configured or recently failed."""
+    if not os.environ.get("MONGODB_URI") or time.monotonic() < _down_until:
+        return None
+    return collection()
+
+
+def mark_down():
+    global _down_until
+    _down_until = time.monotonic() + RETRY_AFTER_S
+
+
 def public(place):
     return {
         k: v
@@ -72,22 +91,19 @@ def local_search(query, limit=8):
     tokens = [t for t in normalized.split() if len(t) >= 2]
     if not tokens:
         return []
+    matches = None
     try:
-        db = collection()
-        # Exact aliases first, then an indexed multikey prefix lookup (no unanchored regex).
-        exact = list(db.find({"normalized_names": normalized}).limit(limit))
-        matches = exact + list(
-            db.find(
-                {
-                    "prefixes": {"$all": tokens},
-                    "_id": {"$nin": [p["_id"] for p in exact]},
-                }
-            )
-            .sort("name", 1)
-            .limit(limit)
-        )
+        db = available_collection()
     except PyMongoError:
-        # A checked-in real-data snapshot keeps campus search usable when Mongo is stopped.
+        db = None
+        mark_down()
+    if db is not None:
+        try:
+            matches = _mongo_search(db, normalized, tokens, limit)
+        except PyMongoError:
+            mark_down()
+    if matches is None:
+        # A checked-in real-data snapshot keeps campus search usable without MongoDB.
         path = ROOT / "data" / "campus_places.json"
         docs = snapshot(path.stat().st_mtime_ns if path.exists() else 0)
         matches = sorted(
@@ -107,17 +123,33 @@ def local_search(query, limit=8):
     return result
 
 
+def _mongo_search(db, normalized, tokens, limit):
+    # Exact aliases first, then an indexed multikey prefix lookup (no unanchored regex).
+    exact = list(db.find({"normalized_names": normalized}).limit(limit))
+    return exact + list(
+        db.find(
+            {
+                "prefixes": {"$all": tokens},
+                "_id": {"$nin": [p["_id"] for p in exact]},
+            }
+        )
+        .sort("name", 1)
+        .limit(limit)
+    )
+
+
 def catalog():
     try:
-        docs = list(
-            collection()
-            .find({}, {"prefixes": 0, "normalized_names": 0, "location": 0})
-            .sort("name", 1)
-            .limit(5000)
-        )
-        if docs:
-            return [public(p) for p in docs]
+        db = available_collection()
+        if db is not None:
+            docs = list(
+                db.find({}, {"prefixes": 0, "normalized_names": 0, "location": 0})
+                .sort("name", 1)
+                .limit(5000)
+            )
+            if docs:
+                return [public(p) for p in docs]
     except PyMongoError:
-        pass
+        mark_down()
     path = ROOT / "data" / "campus_places.json"
     return [public(p) for p in snapshot(path.stat().st_mtime_ns if path.exists() else 0)]
