@@ -10,6 +10,8 @@ import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request as UrlRequest
 from urllib.request import urlopen
 
 from fastapi import FastAPI, Request
@@ -24,10 +26,16 @@ TOOLS = [
     {
         "name": "list_campus_places",
         "title": "List NavAble destinations",
-        "description": "List the campus places that NavAble can route to. Use these exact place names as route endpoints.",
+        "description": (
+            "Find UMD campus places NavAble can route to: buildings, residence halls, dining halls and more. "
+            "Pass a query (for example 'Allegany' or 'South Campus Dining') to search the full campus directory; "
+            "without a query it lists common destinations. Use a returned name as a route endpoint."
+        ),
         "inputSchema": {
             "type": "object",
-            "properties": {},
+            "properties": {
+                "query": {"type": "string", "minLength": 2, "maxLength": 100},
+            },
             "additionalProperties": False,
         },
         "annotations": {
@@ -86,7 +94,7 @@ TOOLS = [
         "title": "Recommend a NavAble route",
         "description": (
             "Ask NavAble to interpret stated mobility needs with OpenAI when configured, then calculate a route locally. "
-            "Use a place name from list_campus_places or a start coordinate formatted 'latitude,longitude'. "
+            "Use any UMD campus place name (confirm it with list_campus_places) or a coordinate formatted 'latitude,longitude'. "
             "The model only maps stated needs into bounded NavAble preferences; route calculation uses the local OpenStreetMap graph and active NavAble reports."
         ),
         "inputSchema": {
@@ -184,7 +192,7 @@ class ToolError(Exception):
 
 def _backend_request(path, payload=None):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    request = Request(
+    request = UrlRequest(
         BACKEND_URL + path,
         data=data,
         headers={
@@ -236,7 +244,7 @@ def _submit_report(arguments):
             ]
         )
     chunks.append(f"--{boundary}--\r\n".encode())
-    request = Request(
+    request = UrlRequest(
         BACKEND_URL + "/report",
         data=b"".join(chunks),
         headers={
@@ -280,7 +288,12 @@ def _call_tool(name, arguments):
         raise ToolError("Tool arguments must be a JSON object")
 
     if name == "list_campus_places":
-        return _backend_request("/places")
+        query = arguments.get("query")
+        if query is None:
+            return _backend_request("/places")
+        if not isinstance(query, str) or not 2 <= len(query.strip()) <= 100:
+            raise ToolError("query must be 2 to 100 characters")
+        return _backend_request("/places/search?" + urlencode({"q": query.strip()}))
 
     if name == "get_live_hazards":
         since = arguments.get("since_minutes", 60)

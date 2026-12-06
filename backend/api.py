@@ -126,7 +126,7 @@ def require_admin(
 
 
 def resolve(value):
-    """Resolve a saved place name or a "lat,lon" string to a (lat, lon) tuple."""
+    """Resolve a place name (saved or campus directory) or "lat,lon" to a (lat, lon) tuple."""
     for place in storage.read_places():
         if place["name"].casefold() == value.strip().casefold():
             return float(place["lat"]), float(place["lon"])
@@ -136,7 +136,20 @@ def resolve(value):
         lat = lon = None
     if lat is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
         return lat, lon
+    place = campus_place(value)
+    if place is not None:
+        return float(place["lat"]), float(place["lon"])
     raise HTTPException(400, detail=f"Unknown place or invalid coordinate: {value}")
+
+
+def campus_place(name):
+    """The campus directory place for a name: an exact name match, else the best match."""
+    from backend.campus_places import local_search, normalize
+
+    matches = local_search(name, limit=8)
+    wanted = normalize(name)
+    exact = [p for p in matches if normalize(p["name"]) == wanted]
+    return (exact or matches or [None])[0]
 
 
 def _compare_or_error(start, end, profile):
