@@ -16,10 +16,15 @@ export function guidance(route,location,previous=1){
  let index=Math.max(1,Math.min(previous,steps.length-1));
  const target=step=>project(points,{latitude:step.lat,longitude:step.lon}).progress;
  while(index<steps.length-1&&target(steps[index])<current.progress-8)index++;
- const meters=Math.max(0,target(steps[index])-current.progress),feet=Math.max(10,Math.round(meters*3.28084/10)*10);
+ const meters=Math.max(0,target(steps[index])-current.progress);
+ const rounded=Math.max(5,Math.round(meters/5)*5);
  const instruction=steps[index].instruction;
  const arrived=index===steps.length-1&&meters<8&&current.gap<25;
- const text=arrived?'You have arrived':meters<8?instruction: `${instruction} in ${feet} feet`;
- const bucket=meters<8?'now':feet<=100?'near':'ahead';
- return {index,text,meters,offRoute:current.gap>30,announcementKey:`${index}:${bucket}`,arrived};
+ const text=arrived?'You have arrived':meters<8?instruction:
+   index===steps.length-1?`Continue straight for ${rounded} meters`:`Continue straight for ${rounded} meters, then ${instruction}`;
+ const following=steps[index+1];
+ const nextDistance=following?Math.max(0,target(following)-target(steps[index])):null;
+ const thenText=following?`Continue straight for ${Math.max(5,Math.round(nextDistance/5)*5)} meters, then ${following.instruction}`:'';
+ const bucket=meters<8?'now':meters<=35?'near':meters<=100?'approaching':'ahead';
+ return {index,text,thenText,meters,progress:current.progress,gap:current.gap,offRoute:current.gap>30,announcementKey:`${index}:${bucket}`,arrived};
 }

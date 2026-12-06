@@ -230,6 +230,7 @@ def steps(route_data):
         if isinstance(name,(tuple,list)):name=name[0] if name else None
         name=str(name) if name else None
         geometry=edge_info.get("points") or [last_loc,[float(route_data["_coords"][v][0]),float(route_data["_coords"][v][1])]]
+        if float(edge_info.get("length",haversine(*geometry[0],*geometry[-1])))<0.05:continue
         bearing=_bearing(geometry[0],geometry[-1]); delta=0 if last_b is None else (bearing-last_b+180)%360-180
         turned=last_b is not None and abs(delta)>25
         if turned:

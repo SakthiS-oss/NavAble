@@ -79,6 +79,13 @@ class RecommendedRoute(BaseModel):
 
 @app.get("/health")
 def health():return {"ok":True,"photo_ai_available":bool(os.environ.get("OPENAI_API_KEY"))}
+@app.post("/voice/transcribe")
+def transcribe_voice(audio:UploadFile=File(...)):
+    from backend.voice import transcribe, VoiceUnavailable
+    try:return transcribe(audio.file,audio.filename or 'speech.m4a')
+    except ValueError as error:raise HTTPException(400,detail=str(error)) from error
+    except VoiceUnavailable as error:raise HTTPException(503,detail=str(error)) from error
+
 @app.get("/places")
 def places():return read_json(PLACES,[])
 @app.get("/places/campus")

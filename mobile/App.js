@@ -10,6 +10,8 @@ import {API_BASE_URL} from './config';
 import PlaceSearch from './PlaceSearch';
 import {getCurrentFix} from './location';
 import {requestJson} from './api';
+import VoiceAssistant from './VoiceAssistant';
+import {LANGUAGES,words,localizedDirection} from './voiceLanguage';
 import {guidance} from './guidance';
 import {remainingTrip} from './trip';
 import {defaultCapabilities} from './CapabilitiesEditor';
@@ -24,7 +26,11 @@ function issueMessage(report){const labels={stairs:'a staircase',steep_slope:'a 
 function App(){
  const [capabilities,setCapabilities]=useState(defaultCapabilities('walking')),[interpretedMultipliers,setInterpretedMultipliers]=useState(null),[interpretation,setInterpretation]=useState(null),[assessing,setAssessing]=useState(false),[assessment,setAssessment]=useState(null),[photoAiAvailable,setPhotoAiAvailable]=useState(false),[reportLocation,setReportLocation]=useState(null),[clearWidth,setClearWidth]=useState(''),[pathClosed,setPathClosed]=useState(false);
  const [savedNeeds,setSavedNeeds]=useState(''),[profileReady,setProfileReady]=useState(false),[profileMessage,setProfileMessage]=useState(''),[mapOpen,setMapOpen]=useState(false);
+ const [language,setLanguage]=useState('en-US'),[voiceMode,setVoiceMode]=useState(null),[voiceNotice,setVoiceNotice]=useState('');
+ const voiceWords=words(language);
  const fullMap=useRef(null),locationAbort=useRef(null),navigationSession=useRef(0);
+ const [thenText,setThenText]=useState(''),[trackingMessage,setTrackingMessage]=useState('');
+ const tracking=useRef({offRoute:0,progress:0,lastReroute:0}),rawDirection=useRef('');
  const [routeElapsed,setRouteElapsed]=useState(0),[turnText,setTurnText]=useState('Follow your route');
  const preferences=useRef({}),routeGeneration=useRef(0);
  const [locating,setLocating]=useState(false),[locationError,setLocationError]=useState('');
@@ -34,7 +40,7 @@ function App(){
  useEffect(()=>{locationRef.current=location;},[location]);
  useEffect(()=>{if(!loading)return;const started=Date.now();setRouteElapsed(0);const timer=setInterval(()=>setRouteElapsed(Math.floor((Date.now()-started)/1000)),1000);return()=>clearInterval(timer);},[loading]);
  useEffect(()=>{routeRef.current=route;},[route]);
- preferences.current={profile,capabilities,multipliers:interpretedMultipliers,voice,vibration,routeChoice};
+ preferences.current={profile,capabilities,multipliers:interpretedMultipliers,voice,vibration,routeChoice,language};
  const api=(path,options={},timeout=null)=>requestJson(API_BASE_URL,path,options,timeout);
  const invalidateRoute=()=>{routeGeneration.current++;routeRef.current=null;setRoute(null);setRouteChoice('mobility');setRouteError('');if(liveState.current.navigating)endNavigation();};
  const changeCapabilities=next=>{setCapabilities(next);invalidateRoute();};
@@ -48,7 +54,7 @@ function App(){
    const permissionResult=await Location.requestForegroundPermissionsAsync();setPermission(permissionResult.status==='granted');
    if(permissionResult.status!=='granted')throw new Error('Allow location access for Expo Go in your phone settings to use My location.');
    const pos=await getCurrentFix(Location,null,locationAbort.current.signal);
-   const here={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy};
+   const here={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp};
    setLocation(here);return here;
   })().catch(error=>{setLocationError(error.message);throw error;}).finally(()=>{locationRequest.current=null;setLocating(false);});
   return locationRequest.current;
@@ -59,13 +65,13 @@ function App(){
   ping();refresh();
   (async()=>{
    try{
-    const saved=await AsyncStorage.multiGet([PROFILE_KEY,'voice','vibration']);if(!active)return;
+    const saved=await AsyncStorage.multiGet([PROFILE_KEY,'voice','vibration','voiceLanguage']);if(!active)return;
     if(saved[0][1]){const stored=JSON.parse(saved[0][1]);if(typeof stored.description==='string'&&stored.capabilities&&stored.multipliers){setMobilityNeeds(stored.description);setSavedNeeds(stored.description);setCapabilities(stored.capabilities);setInterpretedMultipliers(stored.multipliers);if(['walking','manual_wheelchair','power_wheelchair','crutches','stroller','low_vision'].includes(stored.profile))setProfile(stored.profile);setInterpretation(stored);}}
-    if(saved[1][1])setVoice(saved[1][1]==='true');if(saved[2][1])setVibration(saved[2][1]==='true');
+    if(saved[1][1])setVoice(saved[1][1]==='true');if(saved[2][1])setVibration(saved[2][1]==='true');if(LANGUAGES.some(([code])=>code===saved[3]?.[1]))setLanguage(saved[3][1]);
    }catch{if(active)setProfileMessage('Could not load your saved profile. Please save your needs again.');}finally{if(active)setProfileReady(true);}
    if(active)acquireLocation().catch(()=>{});
   })();
-  return()=>{active=false;navigationSession.current++;locationAbort.current?.abort();routeAbort.current?.abort();watch.current?.remove();clearTimeout(gpsFixTimer.current);};
+  return()=>{active=false;Speech.stop();navigationSession.current++;locationAbort.current?.abort();routeAbort.current?.abort();watch.current?.remove();clearTimeout(gpsFixTimer.current);};
  },[]);
  const getRoute=async(dest=destination,from=location,activeProfile=profile)=>{
   if(!dest||!from||routeBusy.current)return;
@@ -97,7 +103,7 @@ function App(){
     }
    }
 
-   routeRef.current=data;setStepIndex(0);stepIndexRef.current=0;spoken.current=-1;
+   routeRef.current=data;setStepIndex(1);stepIndexRef.current=1;spoken.current=-1;tracking.current.progress=0;
    setRoute(data);setRouteError('');setApiMessage('');setHazards(data.hazards||[]);hazardSnapshot.current=JSON.stringify(data.hazards||[]);setOnline(true);
    const points=selectedData.profile_route?.points||[];
    if(points.length>1)map.current?.fitToCoordinates(points.map(([latitude,longitude])=>({latitude,longitude})),{edgePadding:{top:40,right:35,bottom:40,left:35},animated:true});
@@ -119,18 +125,19 @@ function App(){
   try{const form=new FormData();form.append('description',description);form.append('photo',{uri:photo,name:'barrier.jpg',type:'image/jpeg'});const result=await api('/report/assess',{method:'POST',body:form},null);setAssessment(result);if(result.is_barrier){setHazardType(result.hazard_type);setSeverity(result.severity);}}
   catch(error){Alert.alert('Photo assessment unavailable',error.message);}finally{setAssessing(false);}
  };
- const requestRoute=async()=>{
+ const requestRoute=async(voiceTrip=null)=>{
+  const target=voiceTrip?.end||destination;const origin=voiceTrip?voiceTrip.start:originPlace;
   if(locating||routeBusy.current||!profileReady)return;
   if(!savedNeeds){setTab('Settings');setProfileMessage('Describe your needs and save your profile first.');return;}
   setRouteError('');
-  if(!destination){setRouteError('Choose a destination before finding a route.');return;}
+  if(!target){setRouteError('Choose a destination before finding a route.');return;}
   const requestGeneration=routeGeneration.current;
-  let from=originPlace?{latitude:originPlace.lat,longitude:originPlace.lon}:null;
+  let from=origin?{latitude:origin.lat,longitude:origin.lon}:null;
   if(!from){
    try{from=await acquireLocation();}
    catch(error){setRouteError(`Location: ${error.message}`);return;}
   }
-  if(requestGeneration===routeGeneration.current)await getRoute(destination,from);
+  if(requestGeneration===routeGeneration.current)await getRoute(target,from);
  };
 
  useEffect(()=>{liveState.current={destination,location,originPlace,profile,mobilityNeeds,navigating};},[destination,location,originPlace,profile,mobilityNeeds,navigating]);
@@ -149,28 +156,57 @@ function App(){
    setPermission(true);
    if(!(await Location.hasServicesEnabledAsync())){Alert.alert('Location services are off','Turn on Location Services, then try starting navigation again.');return;}
    if(session!==navigationSession.current)return;
-   setStepIndex(1);stepIndexRef.current=1;spoken.current='';setTurnText('Follow your route');setGpsLocked(false);
+   setStepIndex(1);stepIndexRef.current=1;spoken.current='';setGpsLocked(false);tracking.current={offRoute:0,progress:0,lastReroute:0};
+   const firstPoint=initialRoute.profile_route.points[0];
+   const preview=guidance(initialRoute,{latitude:firstPoint[0],longitude:firstPoint[1]},1);
+   rawDirection.current=preview?.text||'Waiting for GPS…';
+   setTurnText(localizedDirection(rawDirection.current,preferences.current.language));
+   setThenText(localizedDirection(preview?.thenText||'',preferences.current.language));
+   setTrackingMessage('Route-start preview. Waiting for an accurate GPS fix to follow your position.');
    const onRoute=initialRoute.profile_route?.hazards||[],onRouteIds=new Set(onRoute.map(h=>h.id));
    const avoided=(initialRoute.walking?.hazards||[]).filter(h=>!onRouteIds.has(h.id));
    const currentReports=[...onRoute.map(h=>({h,onRoute:true})),...avoided.map(h=>({h,onRoute:false}))];
    for(const {h} of currentReports)if(h.id)announcedReports.current.add(h.id);
    const reportNotice=currentReports.length?onRoute.length?` Caution. ${issueMessage(onRoute[0])}`:` This route avoids a report: ${issueMessage(avoided[0])}`:'';
-   if(preferences.current.voice){Speech.stop();Speech.speak(`Navigation started. Follow the highlighted route.${reportNotice}`,{language:'en-US'});}setMapOpen(true);setNavigating(true);setApiMessage('Waiting for GPS location…');
+   if(preferences.current.voice){Speech.stop();Speech.speak('From the route start.',{language:'en-US'});Speech.speak(localizedDirection(rawDirection.current,preferences.current.language),{language:preferences.current.language});if(reportNotice)Speech.speak(reportNotice,{language:'en-US'});}setMapOpen(true);setNavigating(true);setApiMessage('Waiting for GPS location…');
    if(reportNotice&&preferences.current.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(()=>{});
-   const watchPromise=Location.watchPositionAsync({accuracy:Location.Accuracy.High,distanceInterval:3,timeInterval:2500},pos=>{
-    const here={latitude:pos.coords.latitude,longitude:pos.coords.longitude};if(session!==navigationSession.current)return;setLocation(here);setGpsLocked(true);
+   const updateGuidance=pos=>{
+    if(session!==navigationSession.current)return;
+    const here={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp};
+    if(!Number.isFinite(here.latitude)||!Number.isFinite(here.longitude))return;
+    setLocation(here);
+    const stale=Number.isFinite(pos.timestamp)&&Date.now()-pos.timestamp>30000;
+    if(stale||!Number.isFinite(here.accuracy)||here.accuracy>35){setGpsLocked(false);setTrackingMessage('Waiting for a more accurate GPS fix. Turn guidance is paused.');return;}
+    setGpsLocked(true);
     const activeRoute=routeWithChoice(routeRef.current||initialRoute,preferences.current.routeChoice);
     const next=guidance(activeRoute,here,stepIndexRef.current);
-    if(!next)return;
-    if(next.offRoute){setTurnText('Off route. Updating directions…');if(liveState.current.destination)getRoute(liveState.current.destination,here);return;}
-    stepIndexRef.current=next.index;setStepIndex(next.index);setTurnText(next.text);
+    if(!next){setTrackingMessage('This route has no turn instructions. Please find a new route.');return;}
+    if(next.offRoute){
+     tracking.current.offRoute++;
+     setTrackingMessage('Checking your position against the route…');
+     if(tracking.current.offRoute>=3){
+      setTurnText('Off route. Updating directions…');setTrackingMessage('You are away from the mapped route.');
+      if(Date.now()-tracking.current.lastReroute>15000&&liveState.current.destination){tracking.current.lastReroute=Date.now();if(preferences.current.voice){Speech.stop();Speech.speak('You are off route. Updating directions.',{language:'en-US'});}getRoute(liveState.current.destination,here);}
+     }
+     return;
+    }
+    tracking.current.offRoute=0;
+    const backward=next.progress<tracking.current.progress-20;
+    setTrackingMessage(backward?'You appear to be moving away from the next turn. Check your direction.':'Following your position on the route');
+    tracking.current.progress=Math.max(tracking.current.progress,next.progress);
+    stepIndexRef.current=next.index;setStepIndex(next.index);rawDirection.current=next.text;
+    setTurnText(localizedDirection(next.text,preferences.current.language));setThenText(localizedDirection(next.thenText,preferences.current.language));
+    fullMap.current?.animateCamera({center:here,zoom:18},{duration:600});
     if(spoken.current!==next.announcementKey){
      spoken.current=next.announcementKey;
-     if(preferences.current.voice){Speech.stop();Speech.speak(next.text,{language:'en-US'});}
-     if(preferences.current.vibration)Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+     if(preferences.current.voice)speakDirection(next.text);
+     if(preferences.current.vibration)void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
+   };
+   const seed=locationRef.current;
+   if(seed&&Number.isFinite(seed.timestamp)&&Date.now()-seed.timestamp<30000)updateGuidance({coords:seed,timestamp:seed.timestamp});
+   const watchPromise=Location.watchPositionAsync({accuracy:Location.Accuracy.BestForNavigation,distanceInterval:1,timeInterval:1000},updateGuidance);
 
-   });
    const subscription=await watchPromise;
    if(session!==navigationSession.current){subscription.remove();return;}
    watch.current=subscription;setApiMessage('Navigation started. Waiting for GPS updates if needed.');
@@ -198,6 +234,17 @@ function App(){
   }catch(error){Alert.alert('Could not send report',error.message);}
  };
 
+ const speakDirection=async text=>{
+  const lang=preferences.current.language||'en-US';const translated=localizedDirection(text,lang);
+  await Speech.stop();Speech.speak(translated,{language:translated===text&&/^(Turn|Slight|Continue|You have|Caution)/.test(text)?'en-US':lang});
+ };
+ const repeatDirection=async()=>{await Speech.stop();speakDirection(rawDirection.current||turnText);};
+ const voiceTrip=trip=>{setVoiceMode(null);setOriginPlace(trip.start);setDestination(trip.end);invalidateRoute();setTab('Navigate');requestRoute(trip);};
+ const chooseLanguage=async code=>{
+  Speech.stop();setLanguage(code);await AsyncStorage.setItem('voiceLanguage',code);
+  const voices=await Speech.getAvailableVoicesAsync();
+  setVoiceNotice(voices.some(v=>v.language?.toLowerCase().startsWith(code.split('-')[0]))?'':'A spoken voice for this language is not installed. Add it in your phone’s speech settings.');
+ };
  const savePrefs=async(k,v)=>{await AsyncStorage.setItem(k,String(v));};
  const deleteHazard=item=>Alert.alert('Delete this community report?',`${item.hazard_type.replaceAll('_',' ')} · severity ${item.severity}/5. This removes the report for everyone using this backend.`,[
   {text:'Cancel',style:'cancel'},
@@ -215,13 +262,14 @@ function App(){
  const navScreen=<>
   <View style={styles.row}><Text style={styles.title}>Where to?</Text><Text style={[styles.status,online?styles.good:styles.bad]}>{online?'Connected':'Offline'}</Text></View>
   {!online&&<Text style={styles.offline}>Connect to the backend to find routes.</Text>}
+  <Button label={voiceWords.voice} selected onPress={()=>setVoiceMode('trip')}/><Text style={styles.caption}>{LANGUAGES.find(([code])=>code===language)?.[1]} · Change voice language in Settings</Text>
   <Text style={styles.label}>Start</Text><PlaceSearch places={places} label="start" selected={originPlace||{name:'My location'}} api={api} Button={Button} styles={styles} onSelect={place=>{setOriginPlace(place);invalidateRoute();}}/>
   <Pressable accessibilityRole="button" onPress={chooseCurrentLocation}><Text style={styles.link}>{locating?'Getting your location…':'Use my location'}</Text></Pressable>
   {locating&&<Button label="Cancel location request" onPress={()=>locationAbort.current?.abort()}/>}
   {!originPlace&&!!locationError&&<Text style={styles.offline}>{locationError}</Text>}
   <Text style={styles.label}>Destination</Text><PlaceSearch places={places} label="destination" selected={destination} api={api} Button={Button} styles={styles} onSelect={place=>{setDestination(place);invalidateRoute();}}/>
   <Pressable accessibilityRole="button" accessibilityLabel="Edit saved mobility profile" onPress={()=>setTab('Settings')} style={styles.profileLink}><Text style={styles.body} numberOfLines={2}>{savedNeeds?`Your profile: ${savedNeeds}`:'Set up your mobility profile'}</Text><Text style={styles.link}>{savedNeeds?'Edit':'Add profile'}</Text></Pressable>
-  <Button label={locating?'Getting location…':loading?`Finding route… ${routeElapsed}s`:'Find route'} selected disabled={!profileReady||locating||loading||recommending||startingNavigation} onPress={requestRoute} style={styles.fullButton}/>
+  <Button label={locating?'Getting location…':loading?`Finding route… ${routeElapsed}s`:'Find route'} selected disabled={!profileReady||locating||loading||recommending||startingNavigation} onPress={()=>requestRoute()} style={styles.fullButton}/>
   {!!routeError&&<Text accessibilityRole="alert" style={styles.offline}>{routeError}</Text>}
   {mapBlock}<View style={styles.routeLegend}><View style={styles.routeLegendItem}><View style={[styles.routeLegendLine,{backgroundColor:COLORS.red}]}/><Text style={styles.caption}>Standard walking</Text></View><View style={styles.routeLegendItem}><View style={[styles.routeLegendLine,{backgroundColor:COLORS.green}]}/><Text style={styles.caption}>Your mobility route</Text></View>{hazardAvoidingRoute&&!hazardAvoidingRoute.blocked&&<View style={styles.routeLegendItem}><View style={[styles.routeLegendLine,{backgroundColor:COLORS.blue}]}/><Text style={styles.caption}>Avoids reported issue</Text></View>}</View><Text style={styles.caption}>UMD College Park · © OpenStreetMap contributors · USGS terrain</Text>
   {loading&&<View><ActivityIndicator accessibilityLabel="Finding route" color={COLORS.green}/><Text accessibilityRole="text" style={styles.caption}>Waiting for route · {routeElapsed}s · no time limit{routeElapsed>=15?'. Taking longer than expected, still waiting.':''}</Text><Button label="Cancel route request" onPress={()=>routeAbort.current?.abort()}/></View>}
@@ -243,7 +291,8 @@ function App(){
  <Text style={styles.caption}>{h.reported_at?new Date(h.reported_at).toLocaleString():'Report time unavailable'} · unverified community report</Text>
  <Button label={`Delete ${h.hazard_type.replaceAll('_',' ')} report`} destructive onPress={()=>deleteHazard(h)} style={styles.fullButton}/>
 </View>)}</>;
- const settingsScreen=<><Text style={styles.title}>Your profile</Text><Text style={styles.body}>Tell us about your condition and what makes a path difficult for you. Save it once, and edit it here anytime.</Text><Text style={styles.label}>Quick presets · tap to save</Text><View style={styles.grid}><Button label="Manual wheelchair" disabled={!profileReady||recommending} onPress={()=>applyNeeds('I use a manual wheelchair. Avoid stairs, steep slopes, rough surfaces, missing curb cuts, broken elevators, and narrow paths.','manual_wheelchair')} style={styles.gridButton}/><Button label="Power wheelchair" disabled={!profileReady||recommending} onPress={()=>applyNeeds('I use a power wheelchair. Avoid stairs, steep slopes, rough surfaces, missing curb cuts, broken elevators, and narrow paths.','power_wheelchair')} style={styles.gridButton}/><Text style={styles.caption}>More presets</Text><Button label="Crutches" disabled style={styles.gridButton}/><Button label="Cane or walker" disabled style={styles.gridButton}/><Button label="Low vision" disabled style={styles.gridButton}/><Button label="Stroller" disabled style={styles.gridButton}/></View>
+ const settingsScreen=<><Text style={styles.title}>Your profile</Text><Text style={styles.label}>Voice language / Idioma / भाषा</Text><View style={styles.grid}>{LANGUAGES.map(([code,label])=><Button key={code} label={label} selected={language===code} onPress={()=>chooseLanguage(code).catch(e=>setVoiceNotice(e.message))}/>)}</View>{!!voiceNotice&&<Text style={styles.offline}>{voiceNotice}</Text>}<Button label="Test voice" onPress={()=>{Speech.stop();Speech.speak(voiceWords.start,{language});}}/><Text style={styles.body}>Tell us about your condition and what makes a path difficult for you. Save it once, and edit it here anytime.</Text><Text style={styles.label}>Quick presets · tap to save</Text><View style={styles.grid}><Button label="Manual wheelchair" disabled={!profileReady||recommending} onPress={()=>applyNeeds('I use a manual wheelchair. Avoid stairs, steep slopes, rough surfaces, missing curb cuts, broken elevators, and narrow paths.','manual_wheelchair')} style={styles.gridButton}/><Button label="Power wheelchair" disabled={!profileReady||recommending} onPress={()=>applyNeeds('I use a power wheelchair. Avoid stairs, steep slopes, rough surfaces, missing curb cuts, broken elevators, and narrow paths.','power_wheelchair')} style={styles.gridButton}/><Text style={styles.caption}>More presets</Text><Button label="Crutches" disabled style={styles.gridButton}/><Button label="Cane or walker" disabled style={styles.gridButton}/><Button label="Low vision" disabled style={styles.gridButton}/><Button label="Stroller" disabled style={styles.gridButton}/></View>
+ <Button label={voiceWords.dictate} onPress={()=>setVoiceMode('profile')}/>
  <TextInput accessibilityLabel="Your condition and mobility needs" placeholder="For example: I use crutches. Stairs are okay, but I cannot walk downhill and need to avoid rough paths." value={mobilityNeeds} onChangeText={text=>{setMobilityNeeds(text);setProfileMessage('');}} editable={profileReady&&!recommending} multiline maxLength={500} textAlignVertical="top" style={[styles.input,{minHeight:160,marginTop:18}]}/>
  <Button label={recommending?'Saving…':'Save profile'} selected disabled={!profileReady||recommending||!mobilityNeeds.trim()} onPress={()=>applyNeeds()} style={styles.fullButton}/>
  {!!profileMessage&&<Text accessibilityRole="alert" style={styles.body}>{profileMessage}</Text>}
@@ -261,13 +310,14 @@ function App(){
   <View style={styles.page}><MapView ref={fullMap} style={{position:"absolute",top:0,left:0,right:0,bottom:0,width:"100%",height:"100%"}} initialRegion={{...(routePoints[0]||initial),latitudeDelta:.006,longitudeDelta:.006}} showsUserLocation={permission} onLayout={()=>{if(allRoutePoints.length>1)fullMap.current?.fitToCoordinates(allRoutePoints,{edgePadding:{top:180,right:45,bottom:240,left:45},animated:false});}} onMapReady={()=>{if(allRoutePoints.length>1)fullMap.current?.fitToCoordinates(allRoutePoints,{edgePadding:{top:180,right:45,bottom:240,left:45},animated:false});}}>
    {mobilityRoutePoints.length>1&&<Polyline coordinates={mobilityRoutePoints} strokeColor={COLORS.green} strokeWidth={10} zIndex={1}/>}{standardRoutePoints.length>1&&<Polyline coordinates={standardRoutePoints} strokeColor={COLORS.red} strokeWidth={4} lineDashPattern={[8,7]} zIndex={2}/>}{hazardAvoidingPoints.length>1&&hazardAvoidingRoute&&!hazardAvoidingRoute.blocked&&<Polyline coordinates={hazardAvoidingPoints} strokeColor={COLORS.blue} strokeWidth={5} zIndex={3}/>}{destination&&<Marker coordinate={{latitude:destination.lat,longitude:destination.lon}} title={destination.name}/>}{mapReports.map(h=><Marker key={`route-report-${h.id}`} coordinate={{latitude:h.lat,longitude:h.lon}} title={`Reported ${h.hazard_type?.replaceAll('_',' ')||'barrier'} · severity ${h.severity}/5`} description={issueMessage(h)} pinColor={h.severity>=4?'red':'orange'}><Callout><View style={{maxWidth:240,padding:6}}><Text accessibilityRole="header" style={styles.cardTitle}>{h.hazard_type?.replaceAll('_',' ')||'Reported barrier'} · severity {h.severity}/5</Text><Text style={styles.body}>{issueMessage(h)}</Text>{h.photo&&<Image source={{uri:`${API_BASE_URL}/${h.photo}`}} style={{width:210,height:130,resizeMode:'cover',marginTop:6}} accessibilityLabel="Community-reported barrier photo"/>}</View></Callout></Marker>)}
   </MapView><SafeAreaView pointerEvents="box-none" style={styles.mapOverlay}>
-   <View style={styles.mapPanel}><Text style={styles.cardTitle}>{navigating?turnText:destination?.name}</Text><Text style={styles.body}>{loading?`Updating your route… ${routeElapsed}s · no time limit`:navigating?(gpsLocked?'Navigation active':'Waiting for GPS…'):'Route preview'}</Text><Text style={styles.caption}>Dashed red over green: standard and mobility share this section · green: mobility only · blue: avoids a reported issue.</Text>{activeRouteData?.profile_route?.blocked&&<View accessibilityRole="alert" style={styles.reportWarning}><Text style={styles.reportWarningTitle}>Reference route only</Text><Text style={styles.body}>No route matches your saved needs. The dashed standard route may be unsuitable.</Text></View>}{activeRouteReports.length>0&&<View accessibilityRole="alert" style={styles.reportWarning}><Text style={styles.reportWarningTitle}>Possible issue on the selected route</Text><Text style={styles.body}>{reportDetails(activeRouteReports[0])}</Text></View>}{activeAvoidedReports.length>0&&<View accessibilityRole="alert" style={styles.reportNotice}><Text style={styles.reportWarningTitle}>Issue reported on the standard route</Text><Text style={styles.body}>{reportDetails(activeAvoidedReports[0])}</Text></View>}</View>
+   <View style={styles.mapPanel}><Text style={styles.cardTitle}>{navigating?turnText:destination?.name}</Text>{navigating&&!!thenText&&<Text style={styles.body}>Next: {thenText}</Text>}{navigating&&!!trackingMessage&&<Text style={styles.caption}>{trackingMessage}</Text>}<Text style={styles.body}>{loading?`Updating your route… ${routeElapsed}s · no time limit`:navigating?(gpsLocked?'Navigation active':'Waiting for GPS…'):'Route preview'}</Text><Text style={styles.caption}>Dashed red over green: standard and mobility share this section · green: mobility only · blue: avoids a reported issue.</Text>{activeRouteData?.profile_route?.blocked&&<View accessibilityRole="alert" style={styles.reportWarning}><Text style={styles.reportWarningTitle}>Reference route only</Text><Text style={styles.body}>No route matches your saved needs. The dashed standard route may be unsuitable.</Text></View>}{activeRouteReports.length>0&&<View accessibilityRole="alert" style={styles.reportWarning}><Text style={styles.reportWarningTitle}>Possible issue on the selected route</Text><Text style={styles.body}>{reportDetails(activeRouteReports[0])}</Text></View>}{activeAvoidedReports.length>0&&<View accessibilityRole="alert" style={styles.reportNotice}><Text style={styles.reportWarningTitle}>Issue reported on the standard route</Text><Text style={styles.body}>{reportDetails(activeAvoidedReports[0])}</Text></View>}</View>
    <View style={styles.mapPanel}><Text style={styles.title}>{trip.minutes} min · {trip.distance} m</Text><Text style={styles.caption}>{navigating?'Estimated remaining':'Estimated trip'} · Conditions may be unassessed</Text>
-   {loading&&<Button label="Cancel route request" onPress={()=>routeAbort.current?.abort()}/>}<View style={styles.row}><Button label="Recenter" onPress={()=>{if(location)fullMap.current?.animateToRegion({...location,latitudeDelta:.004,longitudeDelta:.004},500);}}/>{activeRouteData?.profile_route?.blocked?<Button label="Close map" onPress={()=>setMapOpen(false)}/>:navigating?<Button label={voice?'Mute':'Unmute'} onPress={()=>{setVoice(!voice);savePrefs('voice',!voice);if(voice)Speech.stop();else Speech.speak(turnText,{language:'en-US'});}}/>:<Button label={startingNavigation?'Starting…':'Start'} selected disabled={startingNavigation||loading} onPress={startNavigation}/>}<Button label={navigating?'End trip':'Back'} onPress={()=>{if(navigating)endNavigation();else setMapOpen(false);}}/></View><Text style={styles.caption}>© OpenStreetMap contributors · USGS terrain</Text></View>
+   {navigating&&<Button label={voiceWords.repeat} onPress={repeatDirection}/>}
+   {loading&&<Button label="Cancel route request" onPress={()=>routeAbort.current?.abort()}/>}<View style={styles.row}><Button label="Recenter" onPress={()=>{if(location)fullMap.current?.animateToRegion({...location,latitudeDelta:.004,longitudeDelta:.004},500);}}/>{activeRouteData?.profile_route?.blocked?<Button label="Close map" onPress={()=>setMapOpen(false)}/>:navigating?<Button label={voice?'Mute':'Unmute'} onPress={()=>{setVoice(!voice);savePrefs('voice',!voice);if(voice)Speech.stop();else Speech.speak(turnText,{language:preferences.current.language});}}/>:<Button label={startingNavigation?'Starting…':'Start'} selected disabled={startingNavigation||loading} onPress={startNavigation}/>}<Button label={navigating?'End trip':'Back'} onPress={()=>{if(navigating)endNavigation();else setMapOpen(false);}}/></View><Text style={styles.caption}>© OpenStreetMap contributors · USGS terrain</Text></View>
   </SafeAreaView></View>
  </Modal>:null;
  const content=tab==='Navigate'?navScreen:tab==='Report'?reportScreen:settingsScreen;
- return <View style={styles.page}><StatusBar barStyle="dark-content"/>{fullScreenMap}<ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">{content}</ScrollView><View style={styles.tabs}>{['Navigate','Report','Settings'].map(t=><Pressable key={t} accessibilityRole="tab" accessibilityLabel={`${t} tab`} accessibilityState={{selected:tab===t}} onPress={()=>setTab(t)} style={styles.tab}><Text style={[styles.tabText,tab===t&&styles.tabActive]}>{t}</Text></Pressable>)}</View></View>;
+ return <View style={styles.page}><StatusBar barStyle="dark-content"/>{voiceMode&&<VoiceAssistant mode={voiceMode} language={language} api={api} Button={Button} styles={styles} onClose={()=>setVoiceMode(null)} onTrip={voiceTrip} onProfile={text=>{setMobilityNeeds(text.slice(0,500));setProfileMessage('Review your dictation, then save your profile.');setVoiceMode(null);setTab('Settings');}}/>}{fullScreenMap}<ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">{content}</ScrollView><View style={styles.tabs}>{['Navigate','Report','Settings'].map(t=><Pressable key={t} accessibilityRole="tab" accessibilityLabel={`${t} tab`} accessibilityState={{selected:tab===t}} onPress={()=>setTab(t)} style={styles.tab}><Text style={[styles.tabText,tab===t&&styles.tabActive]}>{t}</Text></Pressable>)}</View></View>;
 }
 
 const styles=StyleSheet.create({link:{color:COLORS.green,fontSize:16,fontWeight:"700",paddingVertical:10},caption:{fontSize:13,lineHeight:19,color:COLORS.muted,marginVertical:5},profileLink:{marginTop:16,padding:14,borderRadius:12,backgroundColor:"#e8f3ef"},routeLegend:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8,marginTop:8},routeLegendItem:{flexDirection:'row',alignItems:'center',marginRight:8},routeLegendLine:{width:22,height:4,borderRadius:2,marginRight:5},mapOverlay:{flex:1,justifyContent:'space-between',padding:16},mapPanel:{backgroundColor:'white',padding:16,borderRadius:18,marginVertical:12,shadowColor:'#000',shadowOpacity:.12,shadowRadius:12,elevation:5},reportWarning:{backgroundColor:'#fde9e7',borderColor:'#e7a7a1',borderWidth:1,borderRadius:10,padding:12,marginVertical:8},reportNotice:{backgroundColor:'#fff4dd',borderColor:'#e3c36d',borderWidth:1,borderRadius:10,padding:12,marginVertical:8},reportWarningTitle:{fontSize:17,fontWeight:'800',color:'#8c2018',marginBottom:4},page:{flex:1,backgroundColor:COLORS.bg},scroll:{padding:18,paddingTop:42,paddingBottom:28},title:{fontSize:26,fontWeight:'800',color:COLORS.ink,flex:1},label:{fontSize:16,fontWeight:'700',color:COLORS.ink,marginTop:16,marginBottom:8},body:{fontSize:16,color:COLORS.ink,lineHeight:24},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginVertical:7},status:{fontSize:14,fontWeight:'700'},good:{color:COLORS.green},bad:{color:COLORS.red},offline:{backgroundColor:'#fde9e7',color:'#8c2018',padding:12,borderRadius:8,fontSize:16,marginVertical:8},input:{minHeight:50,borderWidth:1,borderColor:COLORS.line,borderRadius:10,paddingHorizontal:14,paddingVertical:10,backgroundColor:'white',fontSize:17,color:COLORS.ink},placeRow:{maxHeight:56,marginVertical:4},button:{minHeight:48,minWidth:48,paddingHorizontal:13,paddingVertical:12,borderRadius:10,borderWidth:1,borderColor:COLORS.line,backgroundColor:'white',alignItems:'center',justifyContent:'center',marginRight:7,marginVertical:4},selected:{backgroundColor:COLORS.green,borderColor:COLORS.green},buttonText:{fontSize:15,fontWeight:'600',color:COLORS.ink,textTransform:'capitalize'},selectedText:{color:'white'},destructiveButton:{borderColor:COLORS.red},destructiveButtonText:{color:COLORS.red,fontWeight:'800'},mapWrap:{height:300,marginTop:10,overflow:'hidden',borderRadius:14},map:{flex:1},card:{backgroundColor:'white',padding:16,marginVertical:10,borderRadius:12,borderWidth:1,borderColor:COLORS.line,gap:5},cardTitle:{fontSize:18,fontWeight:'800',color:COLORS.ink,marginTop:15},fullButton:{width:'100%',marginVertical:8},listLine:{fontSize:16,color:COLORS.ink,lineHeight:25,borderBottomWidth:1,borderColor:COLORS.line,paddingVertical:8},grid:{flexDirection:'row',flexWrap:'wrap'},gridButton:{width:'48%'},preview:{width:'100%',height:200,resizeMode:'cover',borderRadius:12,marginVertical:8},setting:{minHeight:56,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomColor:COLORS.line,borderBottomWidth:1},tabs:{height:64,flexDirection:'row',backgroundColor:'white',borderTopWidth:1,borderColor:COLORS.line},tab:{flex:1,alignItems:'center',justifyContent:'center',minHeight:48},tabText:{fontSize:14,fontWeight:'600',color:COLORS.muted},tabActive:{color:COLORS.green,fontWeight:'800'}});
