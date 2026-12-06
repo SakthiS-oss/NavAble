@@ -1,13 +1,16 @@
 import unittest
+
 import networkx as nx
+
 from backend.capabilities import (
     Capabilities,
-    profile_with_capabilities,
     interpret_capabilities,
+    profile_with_capabilities,
 )
+from backend.graph import route as graph_route
+from backend.graph import snap_hazards, steps
 from backend.profiles import PROFILE_SETTINGS
-from backend.routing import plan, edge_decision
-from backend.graph import route as graph_route, snap_hazards, steps
+from backend.routing import edge_decision, plan
 
 
 def campus_graph(stairs=False):

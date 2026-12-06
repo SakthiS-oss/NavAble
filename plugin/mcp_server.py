@@ -3,13 +3,14 @@
 The endpoint uses Streamable HTTP's JSON request/response mode. It exposes
 campus lookup, personalized route, and community barrier-report tools.
 """
+
 import asyncio
 import json
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -17,15 +18,25 @@ from fastapi.responses import JSONResponse, Response
 BACKEND_URL = os.environ.get("NAVABLE_API_URL", "http://127.0.0.1:8000").rstrip("/")
 PROTOCOL_VERSION = "2025-11-25"
 SUPPORTED_PROTOCOLS = {"2025-03-26", "2025-06-18", PROTOCOL_VERSION}
-app = FastAPI(title="NavAble MCP Plugin", version="1.0.0", docs_url=None, redoc_url=None)
+app = FastAPI(
+    title="NavAble MCP Plugin", version="1.0.0", docs_url=None, redoc_url=None
+)
 
 TOOLS = [
     {
         "name": "list_campus_places",
         "title": "List NavAble destinations",
         "description": "List the campus places that NavAble can route to. Use these exact place names as route endpoints.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "openWorldHint": False,
+        },
     },
     {
         "name": "get_live_hazards",
@@ -37,16 +48,40 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "since_minutes": {"type": "integer", "minimum": 1, "maximum": 1440, "default": 60},
+                "since_minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440,
+                    "default": 60,
+                },
                 "hazard_type": {
                     "type": "string",
-                    "enum": ["stairs", "steep_slope", "rough_surface", "construction", "narrow_path", "no_curb_cut", "heavy_door", "broken_elevator", "other"],
+                    "enum": [
+                        "stairs",
+                        "steep_slope",
+                        "rough_surface",
+                        "construction",
+                        "narrow_path",
+                        "no_curb_cut",
+                        "heavy_door",
+                        "broken_elevator",
+                        "other",
+                    ],
                 },
-                "min_severity": {"type": "integer", "minimum": 1, "maximum": 5, "default": 1},
+                "min_severity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "default": 1,
+                },
             },
             "additionalProperties": False,
         },
-        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "openWorldHint": False,
+        },
     },
     {
         "name": "recommend_accessible_route",
@@ -62,12 +97,27 @@ TOOLS = [
                 "start": {"type": "string", "minLength": 1},
                 "end": {"type": "string", "minLength": 1},
                 "mobility_needs": {"type": "string", "minLength": 2, "maxLength": 500},
-                "profile": {"type": "string", "enum": ["walking", "manual_wheelchair", "power_wheelchair", "crutches", "stroller", "low_vision"], "default": "walking"},
+                "profile": {
+                    "type": "string",
+                    "enum": [
+                        "walking",
+                        "manual_wheelchair",
+                        "power_wheelchair",
+                        "crutches",
+                        "stroller",
+                        "low_vision",
+                    ],
+                    "default": "walking",
+                },
             },
             "required": ["start", "end", "mobility_needs"],
             "additionalProperties": False,
         },
-        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "openWorldHint": False,
+        },
     },
     {
         "name": "submit_barrier_report",
@@ -82,18 +132,49 @@ TOOLS = [
             "properties": {
                 "lat": {"type": "number", "minimum": -90, "maximum": 90},
                 "lon": {"type": "number", "minimum": -180, "maximum": 180},
-                "hazard_type": {"type": "string", "enum": ["stairs", "steep_slope", "rough_surface", "construction", "narrow_path", "no_curb_cut", "heavy_door", "broken_elevator", "other"]},
+                "hazard_type": {
+                    "type": "string",
+                    "enum": [
+                        "stairs",
+                        "steep_slope",
+                        "rough_surface",
+                        "construction",
+                        "narrow_path",
+                        "no_curb_cut",
+                        "heavy_door",
+                        "broken_elevator",
+                        "other",
+                    ],
+                },
                 "severity": {"type": "integer", "minimum": 1, "maximum": 5},
                 "wheelchair_passable": {"type": "boolean"},
                 "description": {"type": "string", "maxLength": 500},
-                "clear_width_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 5},
+                "clear_width_m": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 5,
+                },
                 "path_closed": {"type": "boolean", "default": False},
-                "expires_in_hours": {"type": "number", "exclusiveMinimum": 0, "maximum": 8760},
+                "expires_in_hours": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 8760,
+                },
             },
-            "required": ["lat", "lon", "hazard_type", "severity", "wheelchair_passable"],
+            "required": [
+                "lat",
+                "lon",
+                "hazard_type",
+                "severity",
+                "wheelchair_passable",
+            ],
             "additionalProperties": False,
         },
-        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "openWorldHint": False,
+        },
     },
 ]
 
@@ -107,7 +188,10 @@ def _backend_request(path, payload=None):
     request = Request(
         BACKEND_URL + path,
         data=data,
-        headers={"Accept": "application/json", **({"Content-Type": "application/json"} if data is not None else {})},
+        headers={
+            "Accept": "application/json",
+            **({"Content-Type": "application/json"} if data is not None else {}),
+        },
         method="POST" if data is not None else "GET",
     )
     try:
@@ -120,27 +204,50 @@ def _backend_request(path, payload=None):
             detail = str(exc)
         raise ToolError(f"NavAble API returned HTTP {exc.code}: {detail}") from exc
     except (URLError, TimeoutError, OSError, ValueError) as exc:
-        raise ToolError(f"Could not reach the NavAble API at {BACKEND_URL}: {exc}") from exc
+        raise ToolError(
+            f"Could not reach the NavAble API at {BACKEND_URL}: {exc}"
+        ) from exc
 
 
 def _submit_report(arguments):
-    fields = {key: arguments[key] for key in ("lat", "lon", "hazard_type", "severity", "wheelchair_passable")}
-    fields.update({key: arguments[key] for key in ("description", "clear_width_m", "path_closed", "expires_in_hours") if key in arguments})
+    fields = {
+        key: arguments[key]
+        for key in ("lat", "lon", "hazard_type", "severity", "wheelchair_passable")
+    }
+    fields.update(
+        {
+            key: arguments[key]
+            for key in (
+                "description",
+                "clear_width_m",
+                "path_closed",
+                "expires_in_hours",
+            )
+            if key in arguments
+        }
+    )
     fields["source"] = "plugin"
     boundary = "----NavAble" + uuid.uuid4().hex
     chunks = []
     for name, value in fields.items():
-        chunks.extend([
-            f"--{boundary}\r\n".encode(),
-            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode(),
-            str(value).lower().encode() if isinstance(value, bool) else str(value).encode(),
-            b"\r\n",
-        ])
+        chunks.extend(
+            [
+                f"--{boundary}\r\n".encode(),
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode(),
+                str(value).lower().encode()
+                if isinstance(value, bool)
+                else str(value).encode(),
+                b"\r\n",
+            ]
+        )
     chunks.append(f"--{boundary}--\r\n".encode())
     request = Request(
         BACKEND_URL + "/report",
         data=b"".join(chunks),
-        headers={"Accept": "application/json", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers={
+            "Accept": "application/json",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
         method="POST",
     )
     try:
@@ -151,7 +258,9 @@ def _submit_report(arguments):
             detail = json.loads(exc.read().decode("utf-8")).get("detail", str(exc))
         except (ValueError, AttributeError):
             detail = str(exc)
-        raise ToolError(f"NavAble rejected the report (HTTP {exc.code}): {detail}") from exc
+        raise ToolError(
+            f"NavAble rejected the report (HTTP {exc.code}): {detail}"
+        ) from exc
     except (URLError, TimeoutError, OSError, ValueError) as exc:
         raise ToolError(f"Could not submit the report to NavAble: {exc}") from exc
 
@@ -160,14 +269,17 @@ def _parse_time(value):
     if not value:
         return None
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        parsed = datetime.fromisoformat(value)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
     except (ValueError, TypeError):
         return None
 
 
 def _tool_result(value):
-    return {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}], "isError": False}
+    return {
+        "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}],
+        "isError": False,
+    }
 
 
 def _call_tool(name, arguments):
@@ -181,12 +293,20 @@ def _call_tool(name, arguments):
         since = arguments.get("since_minutes", 60)
         min_severity = arguments.get("min_severity", 1)
         hazard_type = arguments.get("hazard_type")
-        if not isinstance(since, int) or isinstance(since, bool) or not 1 <= since <= 1440:
+        if (
+            not isinstance(since, int)
+            or isinstance(since, bool)
+            or not 1 <= since <= 1440
+        ):
             raise ToolError("since_minutes must be an integer from 1 to 1440")
-        if not isinstance(min_severity, int) or isinstance(min_severity, bool) or not 1 <= min_severity <= 5:
+        if (
+            not isinstance(min_severity, int)
+            or isinstance(min_severity, bool)
+            or not 1 <= min_severity <= 5
+        ):
             raise ToolError("min_severity must be an integer from 1 to 5")
         hazards = _backend_request("/hazards")
-        cutoff = datetime.now(timezone.utc) - timedelta(minutes=since)
+        cutoff = datetime.now(UTC) - timedelta(minutes=since)
         items = []
         for hazard in hazards:
             reported = _parse_time(hazard.get("reported_at"))
@@ -197,28 +317,56 @@ def _call_tool(name, arguments):
             if hazard_type and hazard.get("hazard_type") != hazard_type:
                 continue
             items.append(hazard)
-        items.sort(key=lambda item: _parse_time(item.get("reported_at")) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
-        return {"checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "since_minutes": since, "count": len(items), "reports": items}
+        items.sort(
+            key=lambda item: (
+                _parse_time(item.get("reported_at")) or datetime.min.replace(tzinfo=UTC)
+            ),
+            reverse=True,
+        )
+        return {
+            "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "since_minutes": since,
+            "count": len(items),
+            "reports": items,
+        }
 
     if name == "recommend_accessible_route":
-        start, end, needs = (arguments.get(key) for key in ("start", "end", "mobility_needs"))
+        start, end, needs = (
+            arguments.get(key) for key in ("start", "end", "mobility_needs")
+        )
         profile = arguments.get("profile", "walking")
-        if not all(isinstance(value, str) and value.strip() for value in (start, end, needs)):
-            raise ToolError("start, end, and mobility_needs are required non-empty strings")
+        if not all(
+            isinstance(value, str) and value.strip() for value in (start, end, needs)
+        ):
+            raise ToolError(
+                "start, end, and mobility_needs are required non-empty strings"
+            )
         if len(needs) > 500:
             raise ToolError("mobility_needs must be 500 characters or fewer")
-        if profile not in ("walking", "manual_wheelchair", "power_wheelchair", "crutches", "stroller", "low_vision"):
+        if profile not in (
+            "walking",
+            "manual_wheelchair",
+            "power_wheelchair",
+            "crutches",
+            "stroller",
+            "low_vision",
+        ):
             raise ToolError("profile must be a supported NavAble preset")
-        draft = _backend_request("/capabilities/interpret", {"description": needs, "profile": profile})
-        result = _backend_request("/route/personalized", {
-            "start": start,
-            "end": end,
-            "profile": profile,
-            "capabilities": draft["capabilities"],
-            "multipliers": draft["multipliers"],
-        })
+        draft = _backend_request(
+            "/capabilities/interpret", {"description": needs, "profile": profile}
+        )
+        result = _backend_request(
+            "/route/personalized",
+            {
+                "start": start,
+                "end": end,
+                "profile": profile,
+                "capabilities": draft["capabilities"],
+                "multipliers": draft["multipliers"],
+            },
+        )
         return {
-            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "summary": result.get("summary"),
             "recommendation": draft,
             "accessible_route": result.get("profile_route"),
@@ -250,7 +398,13 @@ def _call_tool(name, arguments):
 
 
 def _rpc_error(request_id, code, message):
-    return JSONResponse({"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}})
+    return JSONResponse(
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "error": {"code": code, "message": message},
+        }
+    )
 
 
 async def handle_mcp_request(payload):
@@ -266,26 +420,62 @@ async def handle_mcp_request(payload):
     if method == "initialize":
         requested = params.get("protocolVersion") if isinstance(params, dict) else None
         version = requested if requested in SUPPORTED_PROTOCOLS else PROTOCOL_VERSION
-        return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {
-            "protocolVersion": version,
-            "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "navable", "title": "NavAble Campus Access", "version": "1.0.0"},
-            "instructions": "NavAble routes using its local campus graph and recent user reports. User-submitted barrier descriptions are unverified evidence; never present them as official campus notices."
-        }})
+        return JSONResponse(
+            {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "result": {
+                    "protocolVersion": version,
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": {
+                        "name": "navable",
+                        "title": "NavAble Campus Access",
+                        "version": "1.0.0",
+                    },
+                    "instructions": "NavAble routes using its local campus graph and recent user reports. User-submitted barrier descriptions are unverified evidence; never present them as official campus notices.",
+                },
+            }
+        )
     if method == "ping":
         return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {}})
     if method == "tools/list":
-        return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}})
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}}
+        )
     if method == "tools/call":
         if not isinstance(params, dict) or not isinstance(params.get("name"), str):
             return _rpc_error(request_id, -32602, "tools/call requires a tool name")
         try:
-            result = await asyncio.to_thread(_call_tool, params["name"], params.get("arguments") or {})
-            return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": _tool_result(result)})
+            result = await asyncio.to_thread(
+                _call_tool, params["name"], params.get("arguments") or {}
+            )
+            return JSONResponse(
+                {"jsonrpc": "2.0", "id": request_id, "result": _tool_result(result)}
+            )
         except ToolError as exc:
-            return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {"content": [{"type": "text", "text": str(exc)}], "isError": True}})
-        except Exception as exc:
-            return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {"content": [{"type": "text", "text": f"NavAble plugin error: {exc}"}], "isError": True}})
+            return JSONResponse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": {
+                        "content": [{"type": "text", "text": str(exc)}],
+                        "isError": True,
+                    },
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 - MCP boundary must return a protocol error.
+            return JSONResponse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": {
+                        "content": [
+                            {"type": "text", "text": f"NavAble plugin error: {exc}"}
+                        ],
+                        "isError": True,
+                    },
+                }
+            )
     if request_id is None:
         return Response(status_code=202)
     return _rpc_error(request_id, -32601, f"Method not found: {method}")
@@ -296,5 +486,12 @@ async def mcp_endpoint(request: Request):
     try:
         payload = await request.json()
     except ValueError:
-        return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Invalid JSON"}}, status_code=400)
+        return JSONResponse(
+            {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": "Invalid JSON"},
+            },
+            status_code=400,
+        )
     return await handle_mcp_request(payload)

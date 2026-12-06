@@ -1,29 +1,118 @@
 """Mobility routing profiles and private, local text-to-route matching."""
+
 import json
 import os
 import re
+from math import isfinite
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from math import isfinite
-HAZARD_TYPES = ("stairs", "steep_slope", "rough_surface", "construction", "narrow_path", "no_curb_cut", "heavy_door", "broken_elevator", "other")
+
+HAZARD_TYPES = (
+    "stairs",
+    "steep_slope",
+    "rough_surface",
+    "construction",
+    "narrow_path",
+    "no_curb_cut",
+    "heavy_door",
+    "broken_elevator",
+    "other",
+)
 HAZARD_MULTIPLIER = 40
 _ZERO = {kind: 0 for kind in HAZARD_TYPES}
 _BASE = {kind: 1 for kind in HAZARD_TYPES}
 PROFILE_SETTINGS = {
     "walking": {"speed": 1.3, "multipliers": dict(_ZERO)},
-    "manual_wheelchair": {"speed": 1.0, "multipliers": {**_BASE, "stairs": "block", "steep_slope": 5, "rough_surface": 4, "construction": 5, "narrow_path": 3, "no_curb_cut": "block", "heavy_door": 3, "broken_elevator": "block"}},
-    "power_wheelchair": {"speed": 1.2, "multipliers": {**_BASE, "stairs": "block", "steep_slope": 3, "rough_surface": 2, "construction": 4, "narrow_path": 2, "no_curb_cut": "block", "heavy_door": 2, "broken_elevator": "block"}},
-    "crutches": {"speed": 0.8, "multipliers": {**_BASE, "stairs": 1, "steep_slope": 4, "rough_surface": 4, "construction": 3, "narrow_path": 1, "no_curb_cut": 2, "heavy_door": 2, "broken_elevator": 1}},
-    "stroller": {"speed": 1.1, "multipliers": {**_BASE, "stairs": "block", "steep_slope": 2, "rough_surface": 3, "construction": 4, "narrow_path": 2, "no_curb_cut": "block", "heavy_door": 2, "broken_elevator": 1}},
-    "low_vision": {"speed": 1.0, "multipliers": {**_BASE, "stairs": 1.5, "steep_slope": 1, "rough_surface": 2, "construction": 4, "narrow_path": 2, "no_curb_cut": 1, "heavy_door": 1, "broken_elevator": 1}},
+    "manual_wheelchair": {
+        "speed": 1.0,
+        "multipliers": {
+            **_BASE,
+            "stairs": "block",
+            "steep_slope": 5,
+            "rough_surface": 4,
+            "construction": 5,
+            "narrow_path": 3,
+            "no_curb_cut": "block",
+            "heavy_door": 3,
+            "broken_elevator": "block",
+        },
+    },
+    "power_wheelchair": {
+        "speed": 1.2,
+        "multipliers": {
+            **_BASE,
+            "stairs": "block",
+            "steep_slope": 3,
+            "rough_surface": 2,
+            "construction": 4,
+            "narrow_path": 2,
+            "no_curb_cut": "block",
+            "heavy_door": 2,
+            "broken_elevator": "block",
+        },
+    },
+    "crutches": {
+        "speed": 0.8,
+        "multipliers": {
+            **_BASE,
+            "stairs": 1,
+            "steep_slope": 4,
+            "rough_surface": 4,
+            "construction": 3,
+            "narrow_path": 1,
+            "no_curb_cut": 2,
+            "heavy_door": 2,
+            "broken_elevator": 1,
+        },
+    },
+    "stroller": {
+        "speed": 1.1,
+        "multipliers": {
+            **_BASE,
+            "stairs": "block",
+            "steep_slope": 2,
+            "rough_surface": 3,
+            "construction": 4,
+            "narrow_path": 2,
+            "no_curb_cut": "block",
+            "heavy_door": 2,
+            "broken_elevator": 1,
+        },
+    },
+    "low_vision": {
+        "speed": 1.0,
+        "multipliers": {
+            **_BASE,
+            "stairs": 1.5,
+            "steep_slope": 1,
+            "rough_surface": 2,
+            "construction": 4,
+            "narrow_path": 2,
+            "no_curb_cut": 1,
+            "heavy_door": 1,
+            "broken_elevator": 1,
+        },
+    },
 }
 
+
 def custom_profile(multipliers, speed):
-    if not isinstance(multipliers, dict) or not isinstance(speed, (int,float)) or not isfinite(speed) or speed <= 0:
+    if (
+        not isinstance(multipliers, dict)
+        or not isinstance(speed, (int, float))
+        or not isfinite(speed)
+        or speed <= 0
+    ):
         raise ValueError("multipliers must be an object and speed must be positive")
     values = dict(_ZERO)
     for kind, value in multipliers.items():
-        if kind not in HAZARD_TYPES or not (value == "block" or isinstance(value, (int, float)) and not isinstance(value,bool) and isfinite(value) and value >= 0):
+        if kind not in HAZARD_TYPES or not (
+            value == "block"
+            or isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and isfinite(value)
+            and value >= 0
+        ):
             raise ValueError(f"invalid multiplier for {kind}")
         values[kind] = value
     return {"speed": float(speed), "multipliers": values}
@@ -32,8 +121,22 @@ def custom_profile(multipliers, speed):
 _NEED_TERMS = {
     "stairs": ("stairs?", "steps?"),
     "steep_slope": ("steep", "slopes?", "hills?", "inclines?", "grades?", "ramps?"),
-    "rough_surface": ("rough", "uneven", "bumpy", "gravel", "cobblestone", "potholes?", "muddy?"),
-    "construction": ("construction", "detours?", "closed paths?", "obstructed", "blocked paths?"),
+    "rough_surface": (
+        "rough",
+        "uneven",
+        "bumpy",
+        "gravel",
+        "cobblestone",
+        "potholes?",
+        "muddy?",
+    ),
+    "construction": (
+        "construction",
+        "detours?",
+        "closed paths?",
+        "obstructed",
+        "blocked paths?",
+    ),
     "narrow_path": ("narrow", "tight spaces?", "wide paths?", "crowded walkways?"),
     "no_curb_cut": ("curb cuts?", "curb ramps?", "curbs?", "street crossings?"),
     "heavy_door": ("heavy doors?", "manual doors?", "door handles?"),
@@ -41,7 +144,12 @@ _NEED_TERMS = {
 }
 
 _PRESET_TERMS = {
-    "power_wheelchair": ("power wheelchair", "powered wheelchair", "power chair", "electric wheelchair"),
+    "power_wheelchair": (
+        "power wheelchair",
+        "powered wheelchair",
+        "power chair",
+        "electric wheelchair",
+    ),
     "manual_wheelchair": ("wheelchair", "wheel chair"),
     "crutches": ("crutches", "cane", "walker", "walking aid", "limited balance"),
     "stroller": ("stroller", "pushchair"),
@@ -74,7 +182,11 @@ def recommend_profile(description):
         for name in selected:
             for kind, value in PROFILE_SETTINGS[name]["multipliers"].items():
                 current = multipliers[kind]
-                multipliers[kind] = "block" if value == "block" or current == "block" else max(current, value)
+                multipliers[kind] = (
+                    "block"
+                    if value == "block" or current == "block"
+                    else max(current, value)
+                )
     else:
         speed = 1.0
         multipliers = dict(_BASE)
@@ -82,24 +194,37 @@ def recommend_profile(description):
     matched = []
     hard_avoids = []
     for kind, phrases in _NEED_TERMS.items():
-        matched_terms = [phrase for phrase in phrases if re.search(rf"\b{phrase}\b", text)]
+        matched_terms = [
+            phrase for phrase in phrases if re.search(rf"\b{phrase}\b", text)
+        ]
         if matched_terms:
             matched.append(kind)
             current = multipliers[kind]
             if current != "block":
                 multipliers[kind] = max(current, 4)
             term_pattern = "(?:" + "|".join(matched_terms) + ")"
-            if re.search(rf"\b(?:avoid|can t use|cannot use|unable to use|must avoid|do not use|don t use|no|without)\b.{{0,35}}\b{term_pattern}\b", text):
+            if re.search(
+                rf"\b(?:avoid|can t use|cannot use|unable to use|must avoid|do not use|don t use|no|without)\b.{{0,35}}\b{term_pattern}\b",
+                text,
+            ):
                 multipliers[kind] = "block"
                 hard_avoids.append(kind)
 
     if selected:
         for kind, value in multipliers.items():
-            if value == "block" or isinstance(value, (int, float)) and value > 1:
-                if kind not in matched:
-                    matched.append(kind)
+            if (
+                value == "block" or isinstance(value, (int, float)) and value > 1
+            ) and kind not in matched:
+                matched.append(kind)
 
-    fatigue_terms = ("fatigue", "tire easily", "limited stamina", "low stamina", "pain when walking", "slow pace")
+    fatigue_terms = (
+        "fatigue",
+        "tire easily",
+        "limited stamina",
+        "low stamina",
+        "pain when walking",
+        "slow pace",
+    )
     if any(term in text for term in fatigue_terms):
         speed = min(speed, 0.7)
         for kind in HAZARD_TYPES:
@@ -117,7 +242,11 @@ def recommend_profile(description):
             explanation += f" Paths with {blocked} are treated as impassable based on your description."
     else:
         explanation = "I could not identify a route preference in that description, so I used a cautious general-access route. Try mentioning features such as stairs, steep slopes, or rough paths."
-    return profile, {"profile": profile_name, "matched_needs": matched, "explanation": explanation}
+    return profile, {
+        "profile": profile_name,
+        "matched_needs": matched,
+        "explanation": explanation,
+    }
 
 
 class OpenAIInterpretationError(RuntimeError):
@@ -132,20 +261,37 @@ def recommend_profile_openai(description):
     """
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
-        raise OpenAIInterpretationError("OpenAI is not configured. Set OPENAI_API_KEY in the backend environment.")
+        raise OpenAIInterpretationError(
+            "OpenAI is not configured. Set OPENAI_API_KEY in the backend environment."
+        )
     if not isinstance(description, str) or not description.strip():
         raise ValueError("Describe the route features that matter to you")
     if len(description) > 500:
         raise ValueError("Description must be 500 characters or fewer")
 
-    preset_names = ["walking", "manual_wheelchair", "power_wheelchair", "crutches", "stroller", "low_vision", "custom"]
+    preset_names = [
+        "walking",
+        "manual_wheelchair",
+        "power_wheelchair",
+        "crutches",
+        "stroller",
+        "low_vision",
+        "custom",
+    ]
     hazard_names = list(HAZARD_TYPES)
     schema = {
-        "type": "object", "additionalProperties": False,
+        "type": "object",
+        "additionalProperties": False,
         "properties": {
             "profile": {"type": "string", "enum": preset_names},
-            "avoid": {"type": "array", "items": {"type": "string", "enum": hazard_names}},
-            "prioritize": {"type": "array", "items": {"type": "string", "enum": hazard_names}},
+            "avoid": {
+                "type": "array",
+                "items": {"type": "string", "enum": hazard_names},
+            },
+            "prioritize": {
+                "type": "array",
+                "items": {"type": "string", "enum": hazard_names},
+            },
             "slower_pace": {"type": "boolean"},
         },
         "required": ["profile", "avoid", "prioritize", "slower_pace"],
@@ -162,12 +308,22 @@ def recommend_profile_openai(description):
             "If ambiguous, use custom and empty arrays. Return only the required structured fields."
         ),
         "input": description.strip(),
-        "text": {"format": {"type": "json_schema", "name": "navable_route_needs", "strict": True, "schema": schema}},
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": "navable_route_needs",
+                "strict": True,
+                "schema": schema,
+            }
+        },
     }
     request = Request(
         "https://api.openai.com/v1/responses",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
         method="POST",
     )
     try:
@@ -175,26 +331,42 @@ def recommend_profile_openai(description):
             body = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         # Never return upstream response bodies; they may contain sensitive details.
-        raise OpenAIInterpretationError(f"OpenAI request failed with HTTP {exc.code}.") from exc
+        raise OpenAIInterpretationError(
+            f"OpenAI request failed with HTTP {exc.code}."
+        ) from exc
     except (URLError, TimeoutError, OSError, ValueError) as exc:
-        raise OpenAIInterpretationError("Could not reach OpenAI to interpret route needs.") from exc
+        raise OpenAIInterpretationError(
+            "Could not reach OpenAI to interpret route needs."
+        ) from exc
 
     if body.get("status") != "completed":
-        raise OpenAIInterpretationError("OpenAI did not complete the route-needs interpretation.")
+        raise OpenAIInterpretationError(
+            "OpenAI did not complete the route-needs interpretation."
+        )
     text = "".join(
         part.get("text", "")
-        for item in body.get("output", []) if item.get("type") == "message"
-        for part in item.get("content", []) if part.get("type") == "output_text"
+        for item in body.get("output", [])
+        if item.get("type") == "message"
+        for part in item.get("content", [])
+        if part.get("type") == "output_text"
     )
     try:
         parsed = json.loads(text)
     except (TypeError, ValueError) as exc:
-        raise OpenAIInterpretationError("OpenAI returned an unreadable route-needs interpretation.") from exc
+        raise OpenAIInterpretationError(
+            "OpenAI returned an unreadable route-needs interpretation."
+        ) from exc
 
     selected = parsed.get("profile")
     if selected not in preset_names:
-        raise OpenAIInterpretationError("OpenAI returned an unsupported mobility profile.")
-    base = PROFILE_SETTINGS[selected] if selected != "custom" else {"speed": 1.0, "multipliers": dict(_BASE)}
+        raise OpenAIInterpretationError(
+            "OpenAI returned an unsupported mobility profile."
+        )
+    base = (
+        PROFILE_SETTINGS[selected]
+        if selected != "custom"
+        else {"speed": 1.0, "multipliers": dict(_BASE)}
+    )
     multipliers = dict(base["multipliers"])
     matched = []
     for kind in parsed.get("prioritize", []):
@@ -209,10 +381,17 @@ def recommend_profile_openai(description):
     speed = min(base["speed"], 0.7) if parsed.get("slower_pace") else base["speed"]
     profile = custom_profile(multipliers, speed)
     readable = ", ".join(kind.replace("_", " ") for kind in matched)
-    explanation = f"OpenAI interpreted your stated needs as {selected.replace('_', ' ')}"
+    explanation = (
+        f"OpenAI interpreted your stated needs as {selected.replace('_', ' ')}"
+    )
     if readable:
         explanation += f", prioritizing {readable}"
     if parsed.get("slower_pace"):
         explanation += ", with a slower pace"
     explanation += ". NavAble calculated the route using its local map and reports. Review the route before you travel."
-    return profile, {"profile": selected.replace("_", " "), "matched_needs": matched, "explanation": explanation, "interpreter": "OpenAI"}
+    return profile, {
+        "profile": selected.replace("_", " "),
+        "matched_needs": matched,
+        "explanation": explanation,
+        "interpreter": "OpenAI",
+    }
