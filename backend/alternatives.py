@@ -14,12 +14,32 @@ def segments(network, nodes):
     return parts
 
 
+# Each time a path is found, its segments cost this much more in the next search.
+PENALTY_FACTOR = 2.0
+# Searches per requested alternative. Each is one ordinary shortest-path search.
+SEARCHES_PER_ALTERNATIVE = 3
+
+
+def _overlaps(candidate_parts, accepted_parts):
+    length = sum(candidate_parts.values())
+    return any(
+        sum(min(v, old.get(k, 0)) for k, v in candidate_parts.items())
+        / max(1e-9, min(length, sum(old.values())))
+        >= 0.7
+        for old in accepted_parts
+    )
+
+
 def diverse_paths(network, count=3):
     """Return at most count simple paths, with <70% shared length of either path.
 
-    NetworkX does not implement shortest_simple_paths on MultiDiGraphs. Collapse
-    each parallel pair to its least-cost allowed edge, retaining segment metadata.
-    Examine at most 24 candidates, so a dense graph cannot enumerate indefinitely.
+    Uses the penalty method: after each search, the segments of the path it found
+    cost more, so the next search is pushed onto different streets. This needs only a
+    few ordinary shortest-path searches, where enumerating k-shortest simple paths
+    needed one search per node of every candidate and took seconds on long trips.
+    Paths are always found on the given (already filtered) network, so restrictions
+    and closures apply to every alternative. Results after the first are ordered by
+    their true cost.
     """
     if not 1 <= count <= 3:
         raise ValueError("Request between one and three alternatives")
@@ -31,30 +51,39 @@ def diverse_paths(network, count=3):
     parts = [segments(network, primary)]
     if count == 1 or not sum(parts[0].values()):
         return accepted
-    simple = nx.DiGraph()
-    simple.add_nodes_from(network.nodes)
-    for a, b, data in network.edges(data=True):
-        if not simple.has_edge(a, b) or data["cost"] < simple[a][b]["cost"]:
-            simple.add_edge(a, b, cost=data["cost"])
+
+    penalty = {}
+
+    def penalized(u, v, edges):
+        return min(attrs["cost"] for attrs in edges.values()) * penalty.get(frozenset((u, v)), 1)
+
+    def penalize(nodes):
+        for a, b in itertools.pairwise(nodes):
+            pair = frozenset((a, b))
+            penalty[pair] = penalty.get(pair, 1) * PENALTY_FACTOR
+
     seen = {tuple(primary)}
-    for candidate in itertools.islice(
-        nx.shortest_simple_paths(simple, "origin", "destination", weight="cost"), 24
-    ):
+    penalize(primary)
+    for _ in range(SEARCHES_PER_ALTERNATIVE * (count - 1)):
+        candidate = nx.shortest_path(network, "origin", "destination", weight=penalized)
+        penalize(candidate)
         signature = tuple(candidate)
         if signature in seen:
             continue
         seen.add(signature)
         candidate_parts = segments(network, candidate)
-        length = sum(candidate_parts.values())
-        if any(
-            sum(min(v, old.get(k, 0)) for k, v in candidate_parts.items())
-            / max(1e-9, min(length, sum(old.values())))
-            >= 0.7
-            for old in parts
-        ):
+        if _overlaps(candidate_parts, parts):
             continue
         accepted.append(candidate)
         parts.append(candidate_parts)
         if len(accepted) >= count:
             break
-    return accepted
+    true_cost = {tuple(nodes): _cost(network, nodes) for nodes in accepted}
+    return [primary, *sorted(accepted[1:], key=lambda nodes: true_cost[tuple(nodes)])]
+
+
+def _cost(network, nodes):
+    return sum(
+        min(attrs["cost"] for attrs in network[a][b].values())
+        for a, b in itertools.pairwise(nodes)
+    )

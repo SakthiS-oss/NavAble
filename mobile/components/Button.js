@@ -10,11 +10,13 @@ export default function Button({
   selected = false,
   disabled = false,
   destructive = false,
+  iconOnly = false,
   role = "button",
   style,
 }) {
   let textColor = COLORS.ink;
   if (selected) textColor = "white";
+  else if (destructive && iconOnly) textColor = COLORS.red;
   else if (destructive) textColor = COLORS.red;
 
   return (
@@ -29,6 +31,7 @@ export default function Button({
         selected && styles.selected,
         destructive && styles.destructiveButton,
         disabled && styles.disabled,
+        iconOnly && styles.iconButton,
         style,
       ]}
     >
@@ -36,21 +39,23 @@ export default function Button({
         {icon && (
           <MaterialCommunityIcons
             name={icon}
-            size={20}
+            size={iconOnly ? 24 : 20}
             color={textColor}
             accessibilityElementsHidden
             importantForAccessibility="no"
           />
         )}
-        <Text
-          style={[
-            styles.buttonText,
-            selected && styles.selectedText,
-            destructive && styles.destructiveButtonText,
-          ]}
-        >
-          {label}
-        </Text>
+        {!iconOnly && (
+          <Text
+            style={[
+              styles.buttonText,
+              selected && styles.selectedText,
+              destructive && styles.destructiveButtonText,
+            ]}
+          >
+            {label}
+          </Text>
+        )}
       </View>
     </Pressable>
   );

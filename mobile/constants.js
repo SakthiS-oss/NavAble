@@ -72,3 +72,12 @@ export const HAZARD_POLL_MS = 5000;
 // Ramp slope guidance: 1:12 is the usual maximum for an accessible ramp.
 export const MAX_RAMP_SLOPE_PCT = 100 / 12;
 export const GENTLE_SLOPE_PCT = 5;
+
+// Tracking status shown while GPS guidance is working normally (no banner needed).
+export const FOLLOWING_MESSAGE = "Following your position on the route";
+
+// Walking-scale camera that follows the traveler. Every field is given so the map
+// never inherits a bad camera: iOS ignores `zoom` and uses `altitude` (meters).
+export function followCamera({ latitude, longitude }) {
+  return { center: { latitude, longitude }, altitude: 350, zoom: 18, pitch: 0, heading: 0 };
+}

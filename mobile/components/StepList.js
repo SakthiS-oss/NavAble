@@ -8,13 +8,15 @@ function formatDistance(meters) {
 }
 
 // Turn-by-turn directions as text, so the route is usable without seeing the map.
-export default function StepList({ steps = [], currentIndex = null }) {
+export default function StepList({ steps = [], currentIndex = null, showTitle = true, style }) {
   if (!steps.length) return null;
   return (
-    <View style={styles.card} accessibilityLabel="Turn-by-turn directions">
-      <Text accessibilityRole="header" style={styles.cardTitle}>
-        Directions
-      </Text>
+    <View style={style || styles.card} accessibilityLabel="Turn-by-turn directions">
+      {showTitle && (
+        <Text accessibilityRole="header" style={styles.cardTitle}>
+          Directions
+        </Text>
+      )}
       {steps.map((step, index) => {
         const isCurrent = index === currentIndex;
         return (

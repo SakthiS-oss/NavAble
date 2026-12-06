@@ -3,7 +3,13 @@ import * as Speech from "expo-speech";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import { BACKWARD_TOLERANCE_M, MAX_FIX_ACCURACY_M, STALE_FIX_MS } from "../constants";
+import {
+  BACKWARD_TOLERANCE_M,
+  FOLLOWING_MESSAGE,
+  followCamera,
+  MAX_FIX_ACCURACY_M,
+  STALE_FIX_MS,
+} from "../constants";
 import { guidance, hazardWarning } from "../lib/guidance";
 import shouldReroute from "../lib/reroute.cjs";
 import { issueMessage, routeReports, routeWithChoice } from "../lib/routes";
@@ -114,6 +120,9 @@ export default function useNavigation({
   // Speak the first instruction from the route start, plus any report on the route.
   function previewFromStart(initialRoute) {
     const [lat, lon] = initialRoute.profile_route.points[0];
+    fullMapRef.current?.animateCamera(followCamera({ latitude: lat, longitude: lon }), {
+      duration: 600,
+    });
     const preview = guidance(initialRoute, { latitude: lat, longitude: lon }, 1);
     rawDirection.current = preview?.text || "Waiting for GPS…";
     setTurnText(localized(rawDirection.current));
@@ -198,7 +207,7 @@ export default function useNavigation({
       setTrackingMessage(
         movingBack
           ? "You appear to be moving away from the next turn. Check your direction."
-          : "Following your position on the route",
+          : FOLLOWING_MESSAGE,
       );
       tracking.current.progress = Math.max(tracking.current.progress, next.progress);
       stepIndexRef.current = next.index;
@@ -206,7 +215,7 @@ export default function useNavigation({
       rawDirection.current = next.text;
       setTurnText(localized(next.text));
       setThenText(localized(next.thenText));
-      fullMapRef.current?.animateCamera({ center: here, zoom: 18 }, { duration: 600 });
+      fullMapRef.current?.animateCamera(followCamera(here), { duration: 600 });
 
       const warning = hazardWarning(activeRoute, here, hazardAnnouncements.current);
       if (warning) setTrackingMessage(localizedHazard(warning, language()));
