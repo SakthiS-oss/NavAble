@@ -102,6 +102,7 @@ TOOLS = [
                         "manual_wheelchair",
                         "power_wheelchair",
                         "crutches",
+                        "cane_or_walker",
                         "stroller",
                         "low_vision",
                     ],
@@ -330,6 +331,7 @@ def _call_tool(name, arguments):
             "manual_wheelchair",
             "power_wheelchair",
             "crutches",
+            "cane_or_walker",
             "stroller",
             "low_vision",
         ):

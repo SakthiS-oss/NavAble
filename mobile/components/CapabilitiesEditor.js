@@ -4,10 +4,16 @@ import { Text, TextInput, View } from "react-native";
 import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 
+// Stair handling per profile; any other profile allows stairs.
+const STAIRS_BY_PROFILE = {
+  manual_wheelchair: "block",
+  power_wheelchair: "block",
+  stroller: "block",
+  cane_or_walker: "avoid",
+};
+
 export const defaultCapabilities = (profile) => ({
-  stairs: ["manual_wheelchair", "power_wheelchair", "stroller"].includes(profile)
-    ? "block"
-    : "allow",
+  stairs: STAIRS_BY_PROFILE[profile] || "allow",
   max_uphill_pct: null,
   max_downhill_pct: null,
   min_width_m: null,

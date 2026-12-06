@@ -3,7 +3,7 @@ import { Switch, Text, TextInput, View } from "react-native";
 
 import Button from "../components/Button";
 import { API_BASE_URL } from "../config";
-import { PROFILE_LABELS, PROFILE_PRESETS, UPCOMING_PRESETS } from "../constants";
+import { PROFILE_LABELS, PROFILE_PRESETS } from "../constants";
 import { LANGUAGES } from "../lib/voiceLanguage";
 import useTheme, { APPEARANCES } from "../hooks/useTheme";
 
@@ -87,15 +87,12 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
           <Button
             key={preset.profile}
             label={PROFILE_LABELS[preset.profile]}
-            icon="wheelchair-accessibility"
+            icon={preset.icon}
+            selected={profile.savedNeeds === preset.description}
             disabled={busy}
             onPress={() => onSaveNeeds(preset.description, preset.profile)}
             style={styles.gridButton}
           />
-        ))}
-        <Text style={styles.caption}>More presets</Text>
-        {UPCOMING_PRESETS.map((label) => (
-          <Button key={label} label={label} disabled style={styles.gridButton} />
         ))}
       </View>
 

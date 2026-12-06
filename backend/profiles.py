@@ -66,6 +66,22 @@ PROFILE_SETTINGS = {
             "broken_elevator": 1,
         },
     },
+    # Canes, walkers and rollators: stairs are possible but costly; slopes, rough
+    # ground and missing curb cuts are hard to manage with a frame or stick.
+    "cane_or_walker": {
+        "speed": 0.8,
+        "multipliers": {
+            **_BASE,
+            "stairs": 4,
+            "steep_slope": 4,
+            "rough_surface": 4,
+            "construction": 3,
+            "narrow_path": 2,
+            "no_curb_cut": 3,
+            "heavy_door": 3,
+            "broken_elevator": 2,
+        },
+    },
     "stroller": {
         "speed": 1.1,
         "multipliers": {
@@ -154,7 +170,17 @@ _PRESET_TERMS = {
         "electric wheelchair",
     ),
     "manual_wheelchair": ("wheelchair", "wheel chair"),
-    "crutches": ("crutches", "cane", "walker", "walking aid", "limited balance"),
+    "crutches": ("crutches", "walking aid", "limited balance"),
+    "cane_or_walker": (
+        "cane",
+        "canes",
+        "walker",
+        "walkers",
+        "walking stick",
+        "walking sticks",
+        "rollator",
+        "rollators",
+    ),
     "stroller": ("stroller", "pushchair"),
     "low_vision": ("low vision", "blind", "visually impaired", "vision impairment"),
 }
@@ -275,6 +301,7 @@ def recommend_profile_openai(description):
         "manual_wheelchair",
         "power_wheelchair",
         "crutches",
+        "cane_or_walker",
         "stroller",
         "low_vision",
         "custom",

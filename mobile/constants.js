@@ -35,25 +35,45 @@ export const PROFILE_LABELS = {
   manual_wheelchair: "Manual wheelchair",
   power_wheelchair: "Power wheelchair",
   crutches: "Crutches",
+  cane_or_walker: "Cane or walker",
   stroller: "Stroller",
   low_vision: "Low vision",
 };
 
+// One-tap profiles in Settings. Power wheelchair is no longer offered as a preset, but
+// keeps its label above so a profile saved with it still loads.
 export const PROFILE_PRESETS = [
   {
     profile: "manual_wheelchair",
+    icon: "wheelchair-accessibility",
     description:
       "I use a manual wheelchair. Avoid stairs, steep slopes, rough surfaces, missing curb cuts, broken elevators, and narrow paths.",
   },
   {
-    profile: "power_wheelchair",
+    profile: "crutches",
+    icon: "walk",
     description:
-      "I use a power wheelchair. Avoid stairs, steep slopes, rough surfaces, missing curb cuts, broken elevators, and narrow paths.",
+      "I use crutches. Stairs are possible but slow. Avoid steep slopes, rough surfaces, construction, and heavy doors.",
+  },
+  {
+    profile: "cane_or_walker",
+    icon: "human-cane",
+    description:
+      "I use a cane or walker. Avoid stairs, steep slopes, rough surfaces, missing curb cuts, and heavy doors.",
+  },
+  {
+    profile: "low_vision",
+    icon: "eye-off-outline",
+    description:
+      "I have low vision. Avoid construction, narrow paths, rough surfaces, and stairs where possible.",
+  },
+  {
+    profile: "stroller",
+    icon: "baby-carriage",
+    description:
+      "I push a stroller. Avoid stairs, missing curb cuts, steep slopes, rough surfaces, narrow paths, and construction.",
   },
 ];
-
-// Presets shown but not yet available.
-export const UPCOMING_PRESETS = ["Crutches", "Cane or walker", "Low vision", "Stroller"];
 
 export const REPORT_EXPIRY_OPTIONS = [
   { hours: null, label: "No expiry" },
