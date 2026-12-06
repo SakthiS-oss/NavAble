@@ -4,39 +4,76 @@ NavAble is a prototype for accessible, hazard-aware navigation at the University
 
 The core demo is a **live feedback loop**: someone reports a barrier, NavAble updates the active hazard set, and the app recalculates the route for the selected mobility profile. Reports are community-submitted and may be incomplete or out of date. NavAble is a prototype, not an official UMD service or a guarantee of accessibility.
 
+## What NavAble adds—and what already exists
+
+NavAble is not starting from a blank map. UMD’s [official Campus Web Map](https://maps.umd.edu/map/) already includes route finding and an **Accessible Pathways** option; UMD directs people to use that option for accessible pedestrian routes ([UMD guidance](https://today.umd.edu/ready-set-glow-campus-core-gets-first-traffic-signal)). Google Maps also offers wheelchair-accessible **transit** route options ([Google Maps](https://blog.google/products-and-platforms/products/maps/introducing-wheelchair-accessible-routes-transit-navigation/)). Use those official resources for authoritative campus information.
+
+NavAble’s intended differentiator is the **live, user-specific campus walking feedback loop**. UMD already publishes accessible-path information and construction updates; NavAble focuses on matching a specific traveler’s constraints to the campus path graph and feeding community observations back into route selection:
+
+- Compare a standard walking route with a route shaped by a person’s mobility needs. When a submitted barrier intersects a route, calculate an alternate that avoids the reported path segment while keeping the same mobility restrictions.
+- Let people submit a barrier report, optionally with a photo. Reports become inputs to subsequent route calculations, and active navigation can refresh when reports change.
+- Keep traveler-facing route warnings generic and label reports unverified; the reporter’s free-text description is not repeated in those warnings.
+- Expose campus lookup, route recommendation, live reports, and report submission through an MCP server that an AI client can call.
+
+**Important boundary:** NavAble does not currently import or synchronize UMD’s official Accessible Pathways layer. Its routing graph is based on OpenStreetMap, with NavAble’s own community reports and terrain estimates. Map coverage and report quality are incomplete, so routes are not certified accessible. The goal is to add a responsive, personalized layer alongside campus tools—not claim those tools do not exist.
+
 ## Repository map
 
 ```text
 NavAble/
 ├── backend/
-│   ├── app.py                 FastAPI app, HTTP endpoints, report storage, startup warming
-│   ├── graph.py               Campus graph loading, hazard snapping, route costs and directions
-│   └── profiles.py            Preset profiles and local / optional OpenAI needs interpretation
+│   ├── app.py                 FastAPI endpoints, report persistence, startup, health checks
+│   ├── campus_places.py       Indexed MongoDB place catalog and JSON snapshot fallback
+│   ├── capabilities.py        User-reviewed mobility constraints; local/OpenAI interpretation
+│   ├── graph.py               Load OSM graph, resolve locations, base route helpers
+│   ├── routing.py             Personalized graph search, hazard matching, route steps
+│   ├── profiles.py            Mobility presets and typed-needs matching
+│   ├── search.py              Place search and Photon fallback
+│   ├── photo_assessment.py    Optional OpenAI image suggestion for a reported barrier
+│   └── voice.py               Voice/MCP request helpers
 ├── data/
-│   ├── places.json            Saved campus start and destination places
-│   ├── hazards.json           Current local community reports
-│   ├── hazards_seed.json      Reports restored by the demo reset action
-│   ├── photos/                Uploaded report photos
-│   └── umd_walk.graphml       Cached OpenStreetMap walking graph, when present
+│   ├── campus_places.json    Imported OSM campus-area directory snapshot
+│   ├── places.json           Small saved-place list used by legacy/basic endpoints
+│   ├── hazards.json          Local active community reports (mutable demo data)
+│   ├── hazards_seed.json     Reports restored by the demo reset action
+│   ├── path_grades.json      Terrain estimates; not surveyed sidewalk grades
+│   ├── umd_walk.graphml      OSM campus walking network
+│   └── photos/               Uploaded report photos
 ├── mobile/
-│   ├── App.js                 React Native screens, API calls, map and navigation state
-│   ├── config.js              Backend base URL reachable from the phone
-│   ├── app.json               Expo app identity and device permissions
-│   ├── precomputed_routes.json 600 saved-place/profile baseline route previews
-│   └── package.json           Expo and React Native dependencies / commands
+│   ├── App.js                Expo screens, route comparison, reports, navigation state
+│   ├── PlaceSearch.js        Campus directory and remote place search UI
+│   ├── placeResults.js       Search result normalization and de-duplication
+│   ├── CapabilitiesEditor.js Mobility restriction controls and defaults
+│   ├── api.js, config.js     HTTP client, request handling, backend address
+│   ├── guidance.js           Turn-by-turn guidance from route steps and GPS
+│   ├── location.js           Device location acquisition and cancellation
+│   ├── trip.js               Remaining trip distance/time calculations
+│   ├── VoiceAssistant.js     Speech command interaction
+│   ├── voiceLanguage.js      Spoken instruction translation/labels
+│   ├── precomputed_routes.json  Legacy previews; live phone routing does not load them
+│   ├── package-lock.json     Locked Expo/React Native dependency tree
+│   ├── app.json              Expo identity and device permissions
+│   └── package.json          Expo and React Native dependencies/commands
 ├── plugin/
-│   └── mcp_server.py          MCP tools for campus lookups, route recommendations, and barrier reports
-├── scripts/
-│   ├── generate_precomputed_routes.py  Rebuild mobile baseline route previews
-│   ├── relabel.py             Validate photo-label JSON and apply labels to reports
-│   └── LABEL_PROMPT.md        Prompt format for human-reviewed photo labels
+│   └── mcp_server.py         MCP campus lookup, route recommendation, report tools
 ├── web/
-│   └── index.html             Standalone Leaflet dashboard served at GET /
-├── requirements.txt           Python backend dependencies
+│   └── index.html            Leaflet report/dashboard interface, served by the API
+├── scripts/
+│   ├── import_campus_places.py  Import/index campus OSM directory
+│   ├── setup_mongodb.py         Configure local MongoDB settings
+│   ├── setup_openai.py          Configure the backend OpenAI key
+│   ├── prepare_elevation.py     Build terrain estimates for the path graph
+│   ├── generate_precomputed_routes.py  Legacy route-preview generator
+│   ├── relabel.py               Human-reviewed photo-label utilities
+│   └── LABEL_PROMPT.md          Photo-label review prompt
+├── tests/                    Python backend and Node mobile helper tests
+├── .gitignore                Local secrets, environments, caches, and build output
+├── DATA_SOURCES.md           Data provenance, licenses, and known gaps
+├── requirements.txt          Backend Python dependencies
 └── README.md
 ```
 
-`frontend/` is currently an empty placeholder; the dashboard source is `web/index.html`. Python virtual environments, Python bytecode, Expo state, Node dependencies, and `.env` are excluded by `.gitignore`.
+`frontend/` is an unused placeholder; the dashboard source is `web/index.html`. `backend/campus_places.py` uses MongoDB when configured and falls back to the checked-in campus snapshot. Python virtual environments, Python bytecode, Expo state, Node dependencies, and `.env` are excluded by `.gitignore`.
 
 ## How the pieces fit together
 
@@ -46,7 +83,8 @@ flowchart LR
   Dashboard[Leaflet web dashboard] -->|HTTP JSON / multipart| API
   MCP[ChatGPT MCP server] -->|HTTP JSON| API
   API --> Graph[OSM campus walking graph]
-  API --> Places[data/places.json]
+  API --> Directory[MongoDB campus_places or data/campus_places.json]
+  API --> SavedPlaces[data/places.json]
   API --> Reports[data/hazards.json and photos]
   API --> Terrain[data/path_grades.json]
 ```
@@ -54,7 +92,7 @@ flowchart LR
 ### Route request
 
 1. Choose any mapped campus start and destination, using search, GPS, or presets.
-2. In Settings, describe your condition and mobility needs in one text box, then save. The description and interpreted preferences are stored on the phone and reused after reopening the app. Edit and save again whenever your needs change; unsaved text does not affect routing. A short interpretation summary explains what was recognized.
+2. In Settings, tap the manual or power wheelchair quick preset, or describe your needs in your own words and save. The saved description and interpreted preferences stay on the phone and are reused after reopening. Edit and save again whenever your needs change; unsaved text does not affect routing. A short interpretation summary explains what was recognized. The other visible preset tiles are placeholders and do not change routing yet.
 3. The phone sends `POST /route/personalized`. `backend/routing.py` splits the nearest path at each endpoint and searches a directed NetworkX graph with personal restrictions and current reports. Hard restrictions exclude paths; preferences add costs.
 4. Compare the standard walking route, the route matching the saved mobility profile, and—when a report intersects either path—an alternate that avoids those reported path segments while retaining the same mobility restrictions. Select the mobility route or the alternate before starting. The map draws standard walking in dashed red, mobility in green, and the issue-avoiding alternate in blue. Traveler warnings use generic hazard-type wording (for example, “Possible issue with a staircase; it might be best to avoid this route”) and never repeat the reporter’s free-text description. Reports remain unverified. During navigation the phone polls reports every five seconds, recalculates when they change, and uses speech/haptics to announce a newly relevant report. Reports do not reach users through push notifications when NavAble is closed. If no route satisfies the selected restrictions, turn-by-turn guidance stops, but the standard walking path remains visible as a clearly labeled reference.
 
@@ -66,12 +104,14 @@ Every origin uses live routing. Saved route previews are no longer consumed by t
 |---|---|---|
 | Phone screens, map lines, loading/error states, navigation cues | `mobile/App.js` | `mobile/app.json`, `mobile/config.js` |
 | Backend routes or request/response fields | `backend/app.py` | `mobile/App.js`, `web/index.html`, `plugin/mcp_server.py` |
-| Path search, hazard snapping, route costs, route steps | `backend/graph.py` | `backend/profiles.py` |
+| Path search, hazard snapping, route costs, route steps | `backend/routing.py` | `backend/graph.py`, `backend/profiles.py` |
 | Preset accessibility behavior or typed-needs matching | `backend/profiles.py` | Mobile profile labels and route cache |
-| Add or move campus destinations | `data/places.json` | Regenerate `mobile/precomputed_routes.json` |
+| Campus place catalog and search | `backend/campus_places.py`, `backend/search.py` | `mobile/PlaceSearch.js`, `scripts/import_campus_places.py` |
 | Add a hazard type | `backend/profiles.py` | `mobile/App.js`, report form, dashboard, and route cache |
 | Dashboard layout or map behavior | `web/index.html` | Backend endpoint contract |
-| ChatGPT tools | `plugin/mcp_server.py` | Backend API |
+| MCP tools for AI clients | `plugin/mcp_server.py` | Backend API |
+| GPS acquisition and phone location errors | `mobile/location.js` | `mobile/App.js`, `mobile/api.js` |
+| Campus data provenance and limits | `DATA_SOURCES.md` | `data/campus_places.json`, `data/umd_walk.graphml` |
 | Seed/demo reports | `data/hazards_seed.json` | Reset endpoint/button |
 
 When changing endpoint fields, keep the phone, web dashboard, and MCP server clients in sync. Route coordinates in API responses are `[latitude, longitude]` pairs; `react-native-maps` receives `{latitude, longitude}` objects.
@@ -158,7 +198,9 @@ Do not put the key in `mobile/config.js`, commit it, or send it to the phone. `.
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/health` | Backend liveness check |
-| `GET` | `/places` | Saved campus destinations |
+| `GET` | `/places` | Small saved-place list for basic/legacy use |
+| `GET` | `/places/campus` | Campus directory snapshot for in-app suggestions |
+| `GET` | `/places/search?q=…` | Search campus directory, then Photon fallback |
 | `GET` | `/profiles` | Preset profile costs and speeds |
 | `GET` | `/hazards` | Active community reports |
 | `GET` | `/route?start=…&end=…&profile=…` | Live profile-aware route and walking comparison |
@@ -176,7 +218,7 @@ For `/route`, `start` and `end` may be exact saved place names or `latitude,long
 
 ## Local data and generated assets
 
-- `data/places.json` is the source of truth for named places. Keep each record’s `name`, `lat`, and `lon` fields.
+- `data/campus_places.json` is the checked-in campus-area place snapshot; MongoDB stores the searchable indexed catalog when configured. `data/places.json` is a smaller saved-place list used by basic/legacy endpoints.
 - `data/hazards.json` stores reports submitted to this local backend. `data/hazards_seed.json` is restored by Reset demo data. Photos are written beneath `data/photos/`.
 - The Report tab lists active community reports and offers a confirmation-protected delete action. Deletion removes a report for everyone using this backend; the prototype does not have user accounts or report ownership.
 - `data/umd_walk.graphml` is the campus graph used for routing. It is based on OpenStreetMap data.
@@ -224,11 +266,11 @@ For API behavior, run the backend and use the route example under **Run the back
 
 ## Destination search and GPS troubleshooting
 
-In either the Start or Destination field, type a building, place, or address and tap its search button (or the keyboard Search key). Presets remain available immediately. Search results use their coordinates for both preset-profile and custom-needs routes; their names do not need to exist in `data/places.json`. Search is powered by [Photon](https://github.com/komoot/photon) and OpenStreetMap. Queries are sent only when submitted, through `GET /places/search?q=...`, with an eight-second upstream timeout, an hour-long bounded cache, and at most one new upstream request per second in this single-process prototype. Set `PHOTON_SEARCH_URL` on the backend to use another Photon instance. The public demo service has no availability guarantee and is intended for reasonable request volumes; use a dedicated instance before scaling.
+In either the Start or Destination field, type a building, place, or address and submit the search. The imported campus directory supplies local suggestions; submitted queries use `GET /places/search?q=...`, which searches the indexed campus catalog and falls back to [Photon](https://github.com/komoot/photon) for places outside it. Search results use their coordinates for both mobility-profile and custom-needs routes; their names do not need to exist in `data/places.json`. The backend applies an eight-second upstream timeout, an hour-long bounded cache, and at most one new upstream geocoding request per second in this single-process prototype. Set `PHOTON_SEARCH_URL` on the backend to use another Photon instance. The public demo service has no availability guarantee and is intended for reasonable request volumes; use a dedicated instance before scaling.
 
 Place search can return locations anywhere, but hazard-aware routes still use the UMD walking graph. Origins or destinations more than 80 meters from any mapped path are rejected with an explicit coverage error. Search does not extend routing coverage.
 
-**My location** reuses a device fix only when it is at most 30 seconds old with accuracy within 75 meters; otherwise it waits for a new fix using a GPS subscription that is removed after success or timeout. Concurrent location requests share the same acquisition. The Start section shows GPS status, accuracy, and location-specific errors. Find route uses this location flow. API requests are canceled after 15 seconds, including stalled response bodies; hazard polls and route requests cannot overlap with others of the same kind. A request timeout identifies the backend address and endpoint without including GPS coordinates. If it persists, check the phone's Expo Go local-network permission and the address in Settings. Saved preset previews do not prove that the live backend is reachable.
+**My location** reuses a device fix only when it is at most 30 seconds old with accuracy within 75 meters; otherwise it waits for a GPS update using a subscription that is removed after success or cancellation. Concurrent location requests share the same acquisition. The Start section shows GPS status and location errors. App API calls have no automatic deadline by default; a slow or unreachable backend can leave a request waiting until it responds or the user cancels where the UI offers cancellation. Check the phone’s Expo Go network permission, backend address in Settings, Wi-Fi, and that Uvicorn is running. Saved route previews do not prove that the live backend is reachable.
 
 After backend changes, restart Uvicorn (or start it with `--reload` during development). After mobile changes, reload Expo Go.
 
@@ -240,17 +282,18 @@ Create `mobile/.env.local` with `EXPO_PUBLIC_API_URL=http://YOUR_MAC_WIFI_IP:800
 
 Campus destination search uses `navable.campus_places` in MongoDB. Configure it with hidden input:
 
-```sh
-.venv/bin/python scripts/setup_mongodb.py
-.venv/bin/python scripts/import_campus_places.py
+```powershell
+.\.venv\Scripts\Activate.ps1
+python scripts/setup_mongodb.py
+python scripts/import_campus_places.py
 ```
 
 The setup writes `MONGODB_URI` and `MONGODB_DATABASE` into the root `.env`, preserving OpenAI settings. Atlas must allow the backend computer's public IP. Restart the backend after setup. Credentials stay on the backend; the phone receives only public place records.
 
 The importer downloads real named OSM features in the campus-area bounding box and retains source IDs, aliases, coordinates, and attribution. It creates indexes on normalized aliases, token prefixes, and geographic coordinates. Re-import is idempotent; only records owned by this importer are replaced. You can re-import the checked-in snapshot without another download:
 
-```sh
-.venv/bin/python scripts/import_campus_places.py --from-file data/campus_places.json
+```powershell
+python scripts/import_campus_places.py --from-file data/campus_places.json
 ```
 
 `GET /places/search` checks this catalog before Photon. `GET /places/campus` supplies the directory once to the app for suggestions as you type. A real-data JSON snapshot supports search if MongoDB is unavailable. Photon remains the fallback for names absent from the directory. This is a campus-area OSM directory, not an exhaustive official UMD inventory. Some records are building centers, not verified accessible entrances. The import adds no accessibility claims. Named streets may have multiple segments.
