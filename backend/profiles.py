@@ -550,11 +550,21 @@ def soft_hazard_cost(reports, multipliers):
     Greedy groups have a fixed anchor, so a chain of reports cannot merge an
     entire street into one obstacle. Use the largest aged cost in a group.
     """
+    if not reports:
+        return 0
     from math import hypot
 
     from backend.spatial import TO_METERS
 
-    groups = []
+    def projected(report):
+        # Projection is only needed to compare two reports of one type, so it is
+        # done lazily: most edges carry at most one report of each type.
+        if "lon" in report and "lat" in report:
+            return TO_METERS.transform(report["lon"], report["lat"])
+        return None
+
+    unset = object()
+    groups = []  # [hazard type, anchor report, anchor point (lazy), cost]
     for report in sorted(reports, key=lambda h: str(h.get("id", ""))):
         weight = multipliers.get(report["hazard_type"], 0)
         if (
@@ -565,24 +575,20 @@ def soft_hazard_cost(reports, multipliers):
         ):
             continue
         value = routing_cost(report.get("severity", 1), weight, report.get("confidence", 0.6))
-        point = (
-            TO_METERS.transform(report["lon"], report["lat"])
-            if "lon" in report and "lat" in report
-            else None
-        )
-        group = next(
-            (
-                g
-                for g in groups
-                if point
-                and g[0] == report["hazard_type"]
-                and g[1]
-                and hypot(point[0] - g[1][0], point[1] - g[1][1]) <= 15
-            ),
-            None,
-        )
+        point = unset
+        group = None
+        for g in groups:
+            if g[0] != report["hazard_type"]:
+                continue
+            if point is unset:
+                point = projected(report)
+            if g[2] is unset:
+                g[2] = projected(g[1])
+            if point and g[2] and hypot(point[0] - g[2][0], point[1] - g[2][1]) <= 15:
+                group = g
+                break
         if group is None:
-            groups.append([report["hazard_type"], point, value])
+            groups.append([report["hazard_type"], report, unset, value])
         else:
-            group[2] = max(group[2], value)
-    return sum(g[2] for g in groups)
+            group[3] = max(group[3], value)
+    return sum(g[3] for g in groups)

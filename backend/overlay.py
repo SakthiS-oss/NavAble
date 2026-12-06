@@ -36,10 +36,14 @@ class _Neighbors(Mapping):
 
 
 class _Adjacency(Mapping):
-    def __init__(self, base, extra, excluded):
-        self.base, self.extra, self.excluded = base, extra, excluded
+    def __init__(self, base, extra, excluded, touched):
+        self.base, self.extra, self.excluded, self.touched = base, extra, excluded, touched
 
     def __getitem__(self, node):
+        if node not in self.touched:
+            # Untouched nodes share the cached base adjacency directly; the frozen
+            # overlay never writes through it.
+            return self.base[node]
         if node not in self.base and node not in self.extra:
             raise KeyError(node)
         return _Neighbors(self.base.get(node, {}), self.extra.get(node, {}), self.excluded)
@@ -51,14 +55,18 @@ class _Adjacency(Mapping):
         return len(ChainMap(self.base, self.extra))
 
 
-def endpoint_overlay(base, extra, excluded):
+def endpoint_overlay(base, extra, excluded, excluded_nodes):
     """Compose immutable cached edges and request-local edges without O(E) copies.
 
     NetworkX's graph views use these same _node/_succ/_pred mapping interfaces.
-    Only adjacency access on visited nodes filters excluded physical edge IDs.
+    ``excluded_nodes`` are the base nodes at either end of the ``excluded`` physical
+    edges. Only those nodes and the request-local ones get a filtered adjacency;
+    every other node returns the base adjacency unchanged, so shortest-path searches
+    pay nothing extra for the overlay.
     """
+    touched = set(excluded_nodes) | set(extra._node)
     graph = nx.MultiDiGraph()
     graph._node = ChainMap(base._node, extra._node)
-    graph._succ = _Adjacency(base._succ, extra._succ, excluded)
-    graph._pred = _Adjacency(base._pred, extra._pred, excluded)
+    graph._succ = _Adjacency(base._succ, extra._succ, excluded, touched)
+    graph._pred = _Adjacency(base._pred, extra._pred, excluded, touched)
     return nx.freeze(graph)

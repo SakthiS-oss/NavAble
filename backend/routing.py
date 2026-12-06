@@ -378,8 +378,9 @@ def _with_endpoints(base, profile, avoid_ids, source, source_offset, target, tar
             sections = _section(entry, grade, attached, profile, avoid_ids, left, right, a, b)
             _add_sections(permitted, walking, excluded, sections)
 
-    permitted = endpoint_overlay(base.permitted, permitted, set(cuts))
-    walking = endpoint_overlay(base.walking, walking, set(cuts))
+    cut_nodes = {node for entry in endpoint_entries.values() for node in entry[:2]}
+    permitted = endpoint_overlay(base.permitted, permitted, set(cuts), cut_nodes)
+    walking = endpoint_overlay(base.walking, walking, set(cuts), cut_nodes)
     return permitted, walking, +excluded
 
 
