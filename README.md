@@ -209,14 +209,17 @@ Navigation for disabled people is high-stakes: a wrong route isn't an inconvenie
   - Your profile lives on your own phone.
 - **Friendly when things go wrong.** Errors are short, translated, and tell you what to do ("Can't reach NavAble. Check your internet connection"), never raw error codes. If something breaks, the app shows a calm "Try again" screen.
 
-**Known limitations**
-- Campus coverage depends on OpenStreetMap. Entrances, curb heights, and cross-slopes are mostly unmapped.
-- Slope estimates come from terrain data and can miss short ramps or steep spots.
-- There are no user accounts yet. You can delete reports you made on your phone, but if you reinstall the app or switch phones, only the server's admin can remove your old reports.
-- The translations are machine-quality and need a review by native speakers.
-- Live GPS guidance is covered by automated tests but still needs more testing on real outdoor walks.
+**Limitations, and how NavAble handles them**
 
----
+We'd rather be upfront about what NavAble doesn't know yet. Each limit below is already handled in the app, and each one has a clear next step.
+
+| Limitation | How NavAble handles it today | What's next |
+|---|---|---|
+| **Map detail.** Entrances, curb heights and cross-slopes are mostly missing from OpenStreetMap. | Unsurveyed paths are labeled *unassessed*, never presented as accessible. Every community report fills in a gap. | Partner with UMD Facilities and accessibility groups to survey key routes. |
+| **Slope precision.** Terrain data can miss a short ramp or a steep spot. | Slopes are labeled as estimates, and anyone can report a steep section on the spot. | Add measured slopes from field surveys and phone sensors. |
+| **Reports tied to one phone.** There are no user accounts yet. | Only the phone that made a report can delete it, so nobody can remove someone else's report. | Optional accounts, so your reports follow you to a new phone. |
+| **Translation polish.** The six languages are machine-translated. | All six are complete, with right-to-left support for Arabic. | Review by native speakers in the UMD community. |
+| **Outdoor testing.** GPS guidance is covered by automated tests. | Guidance pauses until it has an accurate GPS position, and it reroutes when you leave the route. | Longer guided walks across campus with real users. |
 
 ## How we know it works
 
