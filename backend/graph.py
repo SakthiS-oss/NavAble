@@ -435,7 +435,7 @@ def steps(route_data):
         name = edge_info.get("name")
         if isinstance(name, (tuple, list)):
             name = name[0] if name else None
-        name = str(name) if name else None
+        name = str(name).replace("_", " ") if name else None
         geometry = edge_info.get("points") or [
             last_loc,
             [float(route_data["_coords"][v][0]), float(route_data["_coords"][v][1])],
@@ -447,11 +447,22 @@ def steps(route_data):
             continue
         bearing = _bearing(geometry[0], geometry[-1])
         delta = 0 if last_b is None else (bearing - last_b + 180) % 360 - 180
-        turned = last_b is not None and abs(delta) > 25
+        # Merge bends on the same named street. Suppress short, shallow
+        # geometry jitter, but retain sharp turns even on short approaches.
+        turned = (
+            last_b is not None
+            and abs(delta) >= 25
+            and (name != previous_name or not name or abs(delta) >= 120)
+            and (accum >= 10 or abs(delta) >= 60)
+        )
         if turned:
-            instruction = ("Slight " if abs(delta) < 45 else "Turn ") + (
-                "left" if delta < 0 else "right"
-            )
+            instruction = (
+                "Bear "
+                if abs(delta) < 60
+                else "Turn "
+                if abs(delta) < 120
+                else "Sharp "
+            ) + ("left" if delta < 0 else "right")
             if name and name != previous_name:
                 instruction += f" onto {name}"
             out.append(

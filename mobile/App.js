@@ -11,8 +11,8 @@ import PlaceSearch from './PlaceSearch';
 import {getCurrentFix} from './location';
 import {requestJson} from './api';
 import VoiceAssistant from './VoiceAssistant';
-import {LANGUAGES,words,localizedDirection} from './voiceLanguage';
-import {guidance} from './guidance';
+import {LANGUAGES,words,localizedDirection,localizedHazard} from './voiceLanguage';
+import {guidance,hazardWarning} from './guidance';
 import {remainingTrip} from './trip';
 import {defaultCapabilities} from './CapabilitiesEditor';
 import shouldReroute from './reroute.cjs';
@@ -31,7 +31,7 @@ function App(){
  const voiceWords=words(language);
  const fullMap=useRef(null),locationAbort=useRef(null),navigationSession=useRef(0);
  const [thenText,setThenText]=useState(''),[trackingMessage,setTrackingMessage]=useState('');
- const tracking=useRef({offRoute:0,progress:0,lastReroute:0}),rawDirection=useRef('');
+ const tracking=useRef({offRoute:0,progress:0,lastReroute:0}),rawDirection=useRef(''),hazardAnnouncements=useRef(new Set());
  const [routeElapsed,setRouteElapsed]=useState(0),[turnText,setTurnText]=useState('Follow your route');
  const preferences=useRef({}),routeGeneration=useRef(0);
  const [locating,setLocating]=useState(false),[locationError,setLocationError]=useState('');
@@ -104,7 +104,7 @@ function App(){
     }
    }
 
-   routeRef.current=data;setStepIndex(1);stepIndexRef.current=1;spoken.current=-1;tracking.current.progress=0;
+   routeRef.current=data;hazardAnnouncements.current=new Set();setStepIndex(1);stepIndexRef.current=1;spoken.current=-1;tracking.current.progress=0;
    setRoute(data);setRouteError('');setApiMessage('');setHazards(data.hazards||[]);hazardSnapshot.current=JSON.stringify(data.hazards||[]);setOnline(true);
    const points=selectedData.profile_route?.points||[];
    if(points.length>1)map.current?.fitToCoordinates(points.map(([latitude,longitude])=>({latitude,longitude})),{edgePadding:{top:40,right:35,bottom:40,left:35},animated:true});
@@ -157,7 +157,7 @@ function App(){
    setPermission(true);
    if(!(await Location.hasServicesEnabledAsync())){Alert.alert('Location services are off','Turn on Location Services, then try starting navigation again.');return;}
    if(session!==navigationSession.current)return;
-   setStepIndex(1);stepIndexRef.current=1;spoken.current='';setGpsLocked(false);tracking.current={offRoute:0,progress:0,lastReroute:0};
+   hazardAnnouncements.current=new Set();setStepIndex(1);stepIndexRef.current=1;spoken.current='';setGpsLocked(false);tracking.current={offRoute:0,progress:0,lastReroute:0};
    const firstPoint=initialRoute.profile_route.points[0];
    const preview=guidance(initialRoute,{latitude:firstPoint[0],longitude:firstPoint[1]},1);
    rawDirection.current=preview?.text||'Waiting for GPS…';
@@ -199,9 +199,15 @@ function App(){
     stepIndexRef.current=next.index;setStepIndex(next.index);rawDirection.current=next.text;
     setTurnText(localizedDirection(next.text,preferences.current.language));setThenText(localizedDirection(next.thenText,preferences.current.language));
     fullMap.current?.animateCamera({center:here,zoom:18},{duration:600});
-    if(spoken.current!==next.announcementKey){
+    const warning=hazardWarning(activeRoute,here,hazardAnnouncements.current);
+    const newTurn=spoken.current!==next.announcementKey;
+    if(warning)setTrackingMessage(localizedHazard(warning,preferences.current.language));
+    if(newTurn||warning){
      spoken.current=next.announcementKey;
-     if(preferences.current.voice)speakDirection(next.text);
+     if(preferences.current.voice){
+      if(warning)hazardAnnouncements.current.add(warning.key);
+      speakDirection(next.text,warning);
+     }
      if(preferences.current.vibration)void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
    };
@@ -236,9 +242,9 @@ function App(){
   }catch(error){Alert.alert('Could not send report',error.message);}
  };
 
- const speakDirection=async text=>{
+ const speakDirection=async (text,warning=null)=>{
   const lang=preferences.current.language||'en-US';const translated=localizedDirection(text,lang);
-  await Speech.stop();Speech.speak(translated,{language:translated===text&&/^(Turn|Slight|Continue|You have|Caution)/.test(text)?'en-US':lang});
+  await Speech.stop();Speech.speak(translated+(warning?' '+localizedHazard(warning,lang):''),{language:translated===text&&/^(Turn|Bear|Sharp|Slight|Continue|You have|Caution)/.test(text)?'en-US':lang});
  };
  const repeatDirection=async()=>{await Speech.stop();speakDirection(rawDirection.current||turnText);};
  const voiceTrip=trip=>{setVoiceMode(null);setOriginPlace(trip.start);setDestination(trip.end);invalidateRoute();setTab('Navigate');requestRoute(trip);};

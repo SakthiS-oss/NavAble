@@ -11,6 +11,7 @@ export function words(language){return Object.fromEntries(keys.map((key,i)=>[key
 export function isMyLocation(text){return /my location|current location|mi ubicaci[oó]n|ma position|mon emplacement|मेरा स्थान|मेरी लोकेशन|我的位置|当前位置|موقعي|الموقع الحالي/i.test(text);}
 export function choiceNumber(text){const v=text.toLowerCase().replace(/[.،。]/g,'').replace(/^(number|número|numéro)\s+/,'').trim();const groups=[['1','one','first','uno','un','une','एक','पहला','一','واحد','الأول'],['2','two','second','dos','deux','दो','दूसरा','二','اثنان','الثاني'],['3','three','third','tres','trois','तीन','तीसरा','三','ثلاثة','الثالث']];return groups.findIndex(g=>g.includes(v));}
 export function localizedDirection(text,language){
+ text=String(text||'').replaceAll('_',' ');
  const lang=(language||'en-US').split('-')[0];if(lang==='en')return text;
  const phrases={es:['Has llegado','Gira a la izquierda','Gira a la derecha','Gira ligeramente a la izquierda','Gira ligeramente a la derecha','Continúa recto',' en ',' pies',' hacia '],hi:['आप पहुँच गए हैं','बाएँ मुड़ें','दाएँ मुड़ें','थोड़ा बाएँ मुड़ें','थोड़ा दाएँ मुड़ें','सीधे चलते रहें',' दूरी: ',' फीट',' की ओर '],fr:['Vous êtes arrivé','Tournez à gauche','Tournez à droite','Tournez légèrement à gauche','Tournez légèrement à droite','Continuez tout droit',' dans ',' pieds',' vers '],zh:['您已到达','左转','右转','稍向左转','稍向右转','继续直行','，距离','英尺','，前往'],ar:['لقد وصلت','انعطف يساراً','انعطف يميناً','انعطف قليلاً يساراً','انعطف قليلاً يميناً','تابع مباشرة',' بعد ',' قدم',' نحو ']};
  const p=phrases[lang];if(!p)return text;
@@ -18,8 +19,20 @@ export function localizedDirection(text,language){
  if(metric){const lead={es:'Continúa recto',hi:'सीधे चलते रहें',fr:'Continuez tout droit',zh:'继续直行',ar:'تابع مباشرة'};const units={es:' metros, luego ',hi:' मीटर, फिर ',fr:' mètres, puis ',zh:'米，然后',ar:' متر، ثم '};return lead[lang]+' '+metric[1]+units[lang]+localizedDirection(metric[2],language);}
  const metricOnly=text.match(/^Continue straight for (\d+) meters$/i);
  if(metricOnly){const translated={es:`Continúa recto ${metricOnly[1]} metros`,hi:`सीधे ${metricOnly[1]} मीटर चलें`,fr:`Continuez tout droit sur ${metricOnly[1]} mètres`,zh:`继续直行${metricOnly[1]}米`,ar:`تابع مباشرة لمسافة ${metricOnly[1]} متر`};return translated[lang];}
- const pattern=/^(You have arrived|Turn left|Turn right|Slight left|Slight right|Continue straight|Continue)(?: (onto|on) (.*?))?(?: in (\d+) feet)?$/i;
+ const pattern=/^(You have arrived|Turn left|Turn right|Slight left|Slight right|Bear left|Bear right|Sharp left|Sharp right|Continue straight|Continue)(?: (onto|on) (.*?))?(?: in (\d+) feet)?$/i;
  const m=text.match(pattern);if(!m)return text; // Never invent a translated maneuver.
- const index={'you have arrived':0,'turn left':1,'turn right':2,'slight left':3,'slight right':4,'continue straight':5,'continue':5}[m[1].toLowerCase()];
- return p[index]+(m[3]?p[8]+m[3]:'')+(m[4]?p[6]+m[4]+p[7]:'');
+ const index={'you have arrived':0,'turn left':1,'turn right':2,'slight left':3,'slight right':4,'bear left':3,'bear right':4,'sharp left':9,'sharp right':10,'continue straight':5,'continue':5}[m[1].toLowerCase()];
+ const sharp={es:['Gira bruscamente a la izquierda','Gira bruscamente a la derecha'],hi:['तेज बाएँ मुड़ें','तेज दाएँ मुड़ें'],fr:['Tournez fortement à gauche','Tournez fortement à droite'],zh:['向左急转','向右急转'],ar:['انعطف بحدة يساراً','انعطف بحدة يميناً']};
+ return (index>=9?sharp[lang][index-9]:p[index])+(m[3]?p[8]+m[3]:'')+(m[4]?p[6]+m[4]+p[7]:'');
+}
+
+// Templates use known types only: report IDs and free-form descriptions never enter speech.
+export function localizedHazard(warning,language){
+ if(!warning)return '';
+ const lang=(language||'en-US').split('-')[0];
+ const types=['stairs','steep_slope','rough_surface','construction','narrow_path','no_curb_cut','heavy_door','broken_elevator','other'];
+ const labels={en:['Stairs','Steep slope','Rough surface','Construction','Narrow path','Missing curb cut','Heavy door','Elevator outage','Path issue'],es:['Escaleras','Pendiente pronunciada','Superficie irregular','Obras','Camino estrecho','Falta de rampa','Puerta pesada','Ascensor averiado','Problema en el camino'],hi:['सीढ़ियाँ','खड़ी ढलान','खुरदरी सतह','निर्माण कार्य','संकरी राह','फुटपाथ रैंप नहीं है','भारी दरवाज़ा','लिफ्ट खराब है','रास्ते में समस्या'],fr:['Escaliers','Forte pente','Surface irrégulière','Travaux','Chemin étroit','Bateau de trottoir manquant','Porte lourde','Ascenseur en panne','Problème sur le chemin'],zh:['台阶','陡坡','不平路面','施工','狭窄道路','缺少缘石坡道','沉重的门','电梯故障','道路问题'],ar:['درج','منحدر شديد','سطح غير مستو','أعمال بناء','مسار ضيق','منحدر رصيف مفقود','باب ثقيل','مصعد معطل','مشكلة في المسار']};
+ const n=Math.max(0,types.indexOf(warning.report.hazard_type)),label=(labels[lang]||labels.en)[types.includes(warning.report.hazard_type)?n:8],m=warning.threshold;
+ const templates={en:[`${label} ahead in ${m} meters.`, ' Your route goes around it.'],es:[`${label} a ${m} metros.`, ' Tu ruta lo evita.'],hi:[`${m} मीटर आगे ${label}।`, ' आपका रास्ता इससे बचकर जाता है।'],fr:[`${label} dans ${m} mètres.`, ' Votre itinéraire le contourne.'],zh:[`前方${m}米有${label}。`, '您的路线会绕开此处。'],ar:[`${label} بعد ${m} متر.`, ' مسارك يتجنب هذا العائق.']};
+ const parts=templates[lang]||templates.en;return parts[0]+(warning.avoided?parts[1]:'');
 }
