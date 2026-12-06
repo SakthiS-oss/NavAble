@@ -3,11 +3,11 @@ import { Switch, Text, TextInput, View } from "react-native";
 
 import Button from "../components/Button";
 import { API_BASE_URL } from "../config";
-import { PROFILE_LABELS, PROFILE_PRESETS } from "../constants";
+import { PROFILE_PRESETS, profileLabel } from "../constants";
 import { LANGUAGES } from "../lib/voiceLanguage";
 import useTheme, { APPEARANCES } from "../hooks/useTheme";
+import { t } from "../lib/i18n";
 
-const APPEARANCE_LABELS = { light: "Light", dark: "Dark", system: "Match phone" };
 const APPEARANCE_ICONS = {
   light: "white-balance-sunny",
   dark: "weather-night",
@@ -18,13 +18,13 @@ function AppearancePicker() {
   const { appearance, setAppearance, styles } = useTheme();
   return (
     <>
-      <Text style={styles.label}>Appearance</Text>
+      <Text style={styles.label}>{t("settings.appearance")}</Text>
       <View style={styles.row} accessibilityRole="radiogroup">
         {APPEARANCES.map((option) => (
           <Button
             key={option}
             role="radio"
-            label={APPEARANCE_LABELS[option]}
+            label={t(`settings.${option}`)}
             icon={APPEARANCE_ICONS[option]}
             selected={appearance === option}
             onPress={() => setAppearance(option)}
@@ -52,9 +52,9 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
 
   return (
     <>
-      <Text style={styles.title}>Your profile</Text>
+      <Text style={styles.title}>{t("settings.title")}</Text>
 
-      <Text style={styles.label}>Voice language / Idioma / भाषा</Text>
+      <Text style={styles.label}>{t("settings.language")}</Text>
       <View style={styles.grid}>
         {LANGUAGES.map(([code, label]) => (
           <Button
@@ -69,7 +69,7 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
       </View>
       {!!profile.voiceNotice && <Text style={styles.offline}>{profile.voiceNotice}</Text>}
       <Button
-        label="Test voice"
+        label={t("settings.testVoice")}
         icon="volume-high"
         onPress={() => {
           Speech.stop();
@@ -77,16 +77,13 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
         }}
       />
 
-      <Text style={styles.body}>
-        Tell us about your condition and what makes a path difficult for you. Save it once, and edit
-        it here anytime.
-      </Text>
-      <Text style={styles.label}>Quick presets · tap to save</Text>
+      <Text style={styles.body}>{t("settings.intro")}</Text>
+      <Text style={styles.label}>{t("settings.presets")}</Text>
       <View style={styles.grid}>
         {PROFILE_PRESETS.map((preset) => (
           <Button
             key={preset.profile}
-            label={PROFILE_LABELS[preset.profile]}
+            label={profileLabel(preset.profile)}
             icon={preset.icon}
             selected={profile.savedNeeds === preset.description}
             disabled={busy}
@@ -98,8 +95,8 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
 
       <Button label={voiceWords.dictate} icon="microphone" onPress={onDictate} />
       <TextInput
-        accessibilityLabel="Your condition and mobility needs"
-        placeholder="For example: I use crutches. Stairs are okay, but I cannot walk downhill and need to avoid rough paths."
+        accessibilityLabel={t("settings.needsA11y")}
+        placeholder={t("settings.needsPlaceholder")}
         value={profile.mobilityNeeds}
         onChangeText={(text) => {
           profile.setMobilityNeeds(text);
@@ -112,7 +109,7 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
         style={[styles.input, { minHeight: 160, marginTop: 18 }]}
       />
       <Button
-        label={profile.saving ? "Saving…" : "Save profile"}
+        label={profile.saving ? t("common.saving") : t("settings.save")}
         selected
         disabled={busy || !profile.mobilityNeeds.trim()}
         onPress={() => onSaveNeeds()}
@@ -125,13 +122,12 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
       )}
       {!!profile.savedNeeds && (
         <Text style={styles.caption}>
-          Routes use your last saved profile ({PROFILE_LABELS[profile.profile]}). Unsaved edits do
-          not change it.
+          {t("settings.usingProfile", { profile: profileLabel(profile.profile) })}
         </Text>
       )}
       {profile.interpretation && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>How we understand your needs</Text>
+          <Text style={styles.cardTitle}>{t("settings.understandTitle")}</Text>
           <Text style={styles.body}>
             {profile.interpretation.summary || profile.interpretation.explanation}
           </Text>
@@ -140,24 +136,27 @@ export default function SettingsScreen({ backend, profile, voiceWords, onDictate
               {note}
             </Text>
           ))}
-          <Text style={styles.caption}>
-            If this misses a need, edit the description above. A condition name alone may not tell
-            us which paths work for you.
-          </Text>
+          <Text style={styles.caption}>{t("settings.understandNote")}</Text>
         </View>
       )}
 
       <AppearancePicker />
-      <ToggleRow label="Spoken directions" value={profile.voice} onChange={profile.changeVoice} />
       <ToggleRow
-        label="Vibration cues"
+        label={t("settings.spoken")}
+        value={profile.voice}
+        onChange={profile.changeVoice}
+      />
+      <ToggleRow
+        label={t("settings.vibration")}
         value={profile.vibration}
         onChange={profile.changeVibration}
       />
 
-      <Button label="Check connection" icon="lan-connect" onPress={backend.ping} />
+      <Button label={t("settings.checkConnection")} icon="lan-connect" onPress={backend.ping} />
       <Text style={styles.caption}>{backend.apiMessage}</Text>
-      <Text style={styles.caption}>Backend: {API_BASE_URL || "not configured"}</Text>
+      <Text style={styles.caption}>
+        {t("settings.backend", { url: API_BASE_URL || t("settings.notConfigured") })}
+      </Text>
     </>
   );
 }

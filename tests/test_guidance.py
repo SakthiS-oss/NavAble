@@ -58,3 +58,21 @@ def test_same_street_bends_merge_and_names_are_speech_safe():
 def test_short_jitter_drops_but_real_turn_is_retained():
     assert len(steps(path_route(30, length=5))) == 2
     assert steps(path_route(130, length=5))[1]["instruction"] == "Sharp right"
+
+
+def test_steps_carry_the_instruction_as_data_for_other_languages():
+    result = steps(path_route(-90, names=("Regents_Drive", "Campus_Drive")))
+    assert [s["instruction"] for s in result] == [
+        "Continue on Regents Drive",
+        "Turn left onto Campus Drive",
+        "You have arrived",
+    ]
+    first, turn, arrive = result
+    assert (first["maneuver"], first["street"]) == ("continue", "Regents Drive")
+    assert (turn["maneuver"], turn["strength"], turn["side"], turn["street"]) == (
+        "turn",
+        "turn",
+        "left",
+        "Campus Drive",
+    )
+    assert arrive["maneuver"] == "arrive"

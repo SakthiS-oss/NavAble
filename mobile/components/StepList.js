@@ -1,6 +1,8 @@
 import { Text, View } from "react-native";
 
 import useTheme from "../hooks/useTheme";
+import { stepText, words } from "../lib/voiceLanguage";
+import { t } from "../lib/i18n";
 
 function formatDistance(meters) {
   if (!meters) return "";
@@ -8,30 +10,37 @@ function formatDistance(meters) {
 }
 
 // Turn-by-turn directions as text, so the route is usable without seeing the map.
-export default function StepList({ steps = [], currentIndex = null, showTitle = true, style }) {
+export default function StepList({
+  steps = [],
+  currentIndex = null,
+  showTitle = true,
+  style,
+  language = "en-US",
+}) {
   const { styles } = useTheme();
   if (!steps.length) return null;
   return (
-    <View style={style || styles.card} accessibilityLabel="Turn-by-turn directions">
+    <View style={style || styles.card} accessibilityLabel={t("steps.a11y")}>
       {showTitle && (
         <Text accessibilityRole="header" style={styles.cardTitle}>
-          Directions
+          {words(language).directions}
         </Text>
       )}
       {steps.map((step, index) => {
         const isCurrent = index === currentIndex;
+        const text = stepText(step, language);
         return (
           <View
             key={`${index}:${step.instruction}`}
             style={styles.stepRow}
             accessible
-            accessibilityLabel={`${isCurrent ? "Current step. " : ""}${step.instruction}${
-              step.distance_m ? `, after ${formatDistance(step.distance_m)}` : ""
+            accessibilityLabel={`${isCurrent ? t("steps.current") : ""}${text}${
+              step.distance_m ? t("steps.after", { distance: formatDistance(step.distance_m) }) : ""
             }`}
           >
             <Text style={styles.stepDistance}>{formatDistance(step.distance_m)}</Text>
             <Text style={[styles.body, { flex: 1 }, isCurrent && { fontWeight: "800" }]}>
-              {step.instruction}
+              {text}
             </Text>
           </View>
         );

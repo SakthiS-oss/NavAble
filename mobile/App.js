@@ -16,6 +16,7 @@ import ReportScreen from "./screens/ReportScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import SlopeScreen from "./screens/SlopeScreen";
 import useTheme, { ThemeProvider } from "./hooks/useTheme";
+import { isRTL, setLanguage, t } from "./lib/i18n";
 
 const TABS = ["Navigate", "Report", "Slope", "Settings"];
 
@@ -37,6 +38,9 @@ function NavAble() {
   const profile = useProfile();
   const reportDraft = useReportDraft();
   const voiceWords = words(profile.language);
+  // Set the app text language before any screen renders (see lib/i18n).
+  setLanguage(profile.language);
+  const direction = isRTL(profile.language) ? "rtl" : "ltr";
 
   // Latest preferences for callbacks that outlive a render (GPS, timers, requests).
   const preferences = useRef({});
@@ -53,7 +57,7 @@ function NavAble() {
       savedNeeds: profile.savedNeeds,
       onMissingProfile: () => {
         setTab("Settings");
-        profile.setProfileMessage("Describe your needs and save your profile first.");
+        profile.setProfileMessage(t("settings.firstProfile"));
       },
     },
   });
@@ -145,7 +149,7 @@ function NavAble() {
   };
 
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, { direction }]}>
       <StatusBar barStyle={colors.statusBar} backgroundColor={colors.bg} />
       {voiceMode && (
         <VoiceAssistant
@@ -156,7 +160,7 @@ function NavAble() {
           onTrip={startVoiceTrip}
           onProfile={(text) => {
             profile.setMobilityNeeds(text.slice(0, 500));
-            profile.setProfileMessage("Review your dictation, then save your profile.");
+            profile.setProfileMessage(t("settings.reviewDictation"));
             setVoiceMode(null);
             setTab("Settings");
           }}
@@ -164,6 +168,7 @@ function NavAble() {
       )}
       <MapPanel
         route={planner.route}
+        language={profile.language}
         routeChoice={planner.routeChoice}
         destination={planner.destination}
         location={location.location}
@@ -184,12 +189,14 @@ function NavAble() {
           <Pressable
             key={name}
             accessibilityRole="tab"
-            accessibilityLabel={`${name} tab`}
+            accessibilityLabel={t("tab.a11y", { name: t(`tab.${name}`) })}
             accessibilityState={{ selected: tab === name }}
             onPress={() => setTab(name)}
             style={styles.tab}
           >
-            <Text style={[styles.tabText, tab === name && styles.tabActive]}>{name}</Text>
+            <Text style={[styles.tabText, tab === name && styles.tabActive]}>
+              {t(`tab.${name}`)}
+            </Text>
           </Pressable>
         ))}
       </View>

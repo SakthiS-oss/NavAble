@@ -5,6 +5,7 @@ import { UMD_CENTER } from "../constants";
 import { placeToLatLng, toLatLng } from "../lib/routes";
 import useTheme from "../hooks/useTheme";
 import HazardMarker from "./HazardMarker";
+import { t } from "../lib/i18n";
 
 const FIT_PADDING = { top: 50, right: 40, bottom: 50, left: 40 };
 
@@ -69,7 +70,7 @@ export default function RouteMap({
           <Marker
             key="selected-start"
             coordinate={placeToLatLng(originPlace)}
-            title={originPlace.name || "Chosen start"}
+            title={originPlace.name || t("map.chosenStart")}
             pinColor="green"
           />
         )}

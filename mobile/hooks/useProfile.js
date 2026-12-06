@@ -3,8 +3,9 @@ import * as Speech from "expo-speech";
 import { useEffect, useState } from "react";
 
 import { defaultCapabilities } from "../components/CapabilitiesEditor";
-import { PROFILE_LABELS, STORAGE_KEYS } from "../constants";
+import { PROFILES, STORAGE_KEYS } from "../constants";
 import { LANGUAGES } from "../lib/voiceLanguage";
+import { t } from "../lib/i18n";
 
 // The traveler's saved mobility profile and voice/vibration preferences.
 export default function useProfile() {
@@ -42,7 +43,7 @@ export default function useProfile() {
         if (LANGUAGES.some(([code]) => code === storedLanguage)) setLanguage(storedLanguage);
       } catch {
         if (active) {
-          setProfileMessage("Could not load your saved profile. Please save your needs again.");
+          setProfileMessage(t("settings.loadError"));
         }
       } finally {
         if (active) setProfileReady(true);
@@ -63,7 +64,7 @@ export default function useProfile() {
     setSavedNeeds(stored.description);
     setCapabilities(stored.capabilities);
     setMultipliers(stored.multipliers);
-    if (stored.profile in PROFILE_LABELS) setProfile(stored.profile);
+    if (PROFILES.includes(stored.profile)) setProfile(stored.profile);
     setInterpretation(stored);
   }
 
@@ -87,10 +88,10 @@ export default function useProfile() {
       setMultipliers(draft.multipliers);
       setCapabilities(draft.capabilities);
       setInterpretation(stored);
-      setProfileMessage("Profile saved on this phone. It will be used for your routes.");
+      setProfileMessage(t("settings.saved"));
       onSaved?.();
     } catch (error) {
-      setProfileMessage(`Could not save profile: ${error.message}`);
+      setProfileMessage(t("settings.saveError", { message: error.message }));
     } finally {
       setSaving(false);
     }
@@ -103,11 +104,7 @@ export default function useProfile() {
     const voices = await Speech.getAvailableVoicesAsync();
     const prefix = code.split("-")[0];
     const installed = voices.some((v) => v.language?.toLowerCase().startsWith(prefix));
-    setVoiceNotice(
-      installed
-        ? ""
-        : "A spoken voice for this language is not installed. Add it in your phone’s speech settings.",
-    );
+    setVoiceNotice(installed ? "" : t("settings.voiceMissing"));
   }
 
   function changeVoice(enabled) {

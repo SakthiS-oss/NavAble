@@ -6,6 +6,7 @@ import * as Speech from "expo-speech";
 
 import { choiceNumber, isMyLocation, words } from "../lib/voiceLanguage";
 import VoiceAssistantView from "./VoiceAssistantView";
+import { t } from "../lib/i18n";
 
 // A recording counts as speech above this level (dBFS).
 const SPEECH_LEVEL_DB = -38;
@@ -54,7 +55,7 @@ export default function VoiceAssistant({ mode, language, api, onClose, onTrip, o
 
   const fail = (e) => {
     if (active.current) {
-      setError(e.message || "Voice input unavailable. Please try typing.");
+      setError(e.message || t("voice.unavailable"));
       setPhase("error");
     }
   };
@@ -80,7 +81,7 @@ export default function VoiceAssistant({ mode, language, api, onClose, onTrip, o
     setError("");
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!permission.granted) throw new Error("Allow microphone access to use voice input.");
+      if (!permission.granted) throw new Error(t("voice.allowMic"));
       await Speech.stop();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (!active.current) return;
@@ -203,7 +204,7 @@ export default function VoiceAssistant({ mode, language, api, onClose, onTrip, o
         return;
       }
       setPhase("review");
-      setError("Review the places below, then confirm or try again.");
+      setError(t("voice.review"));
       return;
     }
     if (stage.current === "start" && isMyLocation(text)) {
@@ -229,7 +230,7 @@ export default function VoiceAssistant({ mode, language, api, onClose, onTrip, o
     options.current = picks;
     setChoices(picks);
     if (!picks.length) {
-      setError("No matching places. Say another name or type it.");
+      setError(t("voice.noMatches"));
       setPhase("ready");
       return;
     }

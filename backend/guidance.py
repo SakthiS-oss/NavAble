@@ -44,18 +44,31 @@ def street_name(raw):
     return str(raw).replace("_", " ") if raw else None
 
 
-def turn_instruction(delta):
-    """Describe a signed heading change in degrees (negative is left)."""
+def turn_parts(delta):
+    """Classify a signed heading change in degrees (negative is left).
+
+    Returns (strength, side): strength is "bear", "turn" or "sharp".
+    """
     size = abs(delta)
     if size < BEAR_LIMIT_DEG:
-        verb = "Bear"
+        strength = "bear"
     elif size < TURN_LIMIT_DEG:
-        verb = "Turn"
+        strength = "turn"
     else:
-        verb = "Sharp"
-    return f"{verb} {'left' if delta < 0 else 'right'}"
+        strength = "sharp"
+    return strength, "left" if delta < 0 else "right"
 
 
+def turn_instruction(delta):
+    """Describe a signed heading change in degrees (negative is left)."""
+    strength, side = turn_parts(delta)
+    return f"{strength.title()} {side}"
+
+
+# Besides the English "instruction", every step carries the same information as data
+# ("maneuver" plus details) so clients can build the sentence in another language:
+#   continue: street (or None)           turn: strength, side, street (or None)
+#   hazard:   hazard_type, ahead_m       arrive: no details
 def _step(instruction, distance_m, point, **extra):
     return {
         "instruction": instruction,
@@ -104,14 +117,26 @@ def steps(path):
             and (since_last_step >= MIN_LEG_BEFORE_TURN_M or abs(delta) >= BEAR_LIMIT_DEG)
         )
         if is_turn:
+            strength, side = turn_parts(delta)
+            onto = name if name and name != previous_name else None
             instruction = turn_instruction(delta)
-            if name and name != previous_name:
-                instruction += f" onto {name}"
-            out.append(_step(instruction, since_last_step, last_point))
+            if onto:
+                instruction += f" onto {onto}"
+            out.append(
+                _step(
+                    instruction,
+                    since_last_step,
+                    last_point,
+                    maneuver="turn",
+                    strength=strength,
+                    side=side,
+                    street=onto,
+                )
+            )
             since_last_step = 0.0
         elif last_bearing is None:
             instruction = f"Continue on {name}" if name else "Continue straight"
-            out.append(_step(instruction, 0, last_point))
+            out.append(_step(instruction, 0, last_point, maneuver="continue", street=name))
 
         for hazard in hazards_by_edge.get(frozenset((u, v)), []):
             kind = hazard["hazard_type"].replace("_", " ").title()
@@ -122,6 +147,9 @@ def steps(path):
                     along,
                     (hazard["lat"], hazard["lon"]),
                     hazard_id=hazard["id"],
+                    maneuver="hazard",
+                    hazard_type=hazard["hazard_type"],
+                    ahead_m=round(along),
                 )
             )
 
@@ -130,5 +158,5 @@ def steps(path):
         last_point = geometry[-1]
         previous_name = name
 
-    out.append(_step("You have arrived", since_last_step, path.points[-1]))
+    out.append(_step("You have arrived", since_last_step, path.points[-1], maneuver="arrive"))
     return out

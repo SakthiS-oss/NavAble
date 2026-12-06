@@ -3,24 +3,20 @@ import * as Speech from "expo-speech";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import {
-  BACKWARD_TOLERANCE_M,
-  FOLLOWING_MESSAGE,
-  followCamera,
-  MAX_FIX_ACCURACY_M,
-  STALE_FIX_MS,
-} from "../constants";
+import { BACKWARD_TOLERANCE_M, followCamera, MAX_FIX_ACCURACY_M, STALE_FIX_MS } from "../constants";
 import { guidance, hazardWarning } from "../lib/guidance";
 import shouldReroute from "../lib/reroute.cjs";
 import { issueMessage, routeReports, routeWithChoice } from "../lib/routes";
-import { localizedDirection, localizedHazard } from "../lib/voiceLanguage";
+import { localizedHazard } from "../lib/voiceLanguage";
 import {
+  directionText,
   ensureLocationAccess,
   reportNotice,
   speakDirection,
   vibrateTurn,
   vibrateWarning,
 } from "./navigationHelpers";
+import { t } from "../lib/i18n";
 
 // Step-by-step navigation along the selected route: GPS tracking, spoken directions,
 // hazard warnings, vibration cues and rerouting when the traveler leaves the route.
@@ -39,7 +35,7 @@ export default function useNavigation({
   const [starting, setStarting] = useState(false);
   const [gpsLocked, setGpsLocked] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
-  const [turnText, setTurnText] = useState("Follow your route");
+  const [turnText, setTurnText] = useState(() => t("guide.follow"));
   const [thenText, setThenText] = useState("");
   const [trackingMessage, setTrackingMessage] = useState("");
   const [mapOpen, setMapOpen] = useState(false);
@@ -50,7 +46,8 @@ export default function useNavigation({
   const session = useRef(0);
   const stepIndexRef = useRef(0);
   const spokenKey = useRef("");
-  const rawDirection = useRef("");
+  // The current direction: English text plus the same instruction as data.
+  const rawDirection = useRef({ text: "", direction: null });
   const tracking = useRef({ offRoute: 0, progress: 0, lastReroute: 0 });
   const hazardAnnouncements = useRef(new Set());
   const announcedReports = useRef(new Set());
@@ -65,13 +62,16 @@ export default function useNavigation({
   );
 
   const language = () => preferences.current.language || "en-US";
-  const localized = (text) => localizedDirection(text, language());
+  const localized = (text, direction = null) => directionText(text, direction, language());
 
-  const say = (text, warning = null) => speakDirection(text, language(), warning);
+  const say = (text, warning = null, direction = null) =>
+    speakDirection(text, language(), warning, direction);
 
   async function repeatDirection() {
     await Speech.stop();
-    say(rawDirection.current || turnText);
+    const { text, direction } = rawDirection.current;
+    if (text) say(text, null, direction);
+    else say(turnText);
   }
 
   // Called whenever a new route arrives: guidance restarts at the first step.
@@ -99,9 +99,10 @@ export default function useNavigation({
     const message = issueMessage(hazard);
     if (preferences.current.voice) {
       Speech.stop();
-      Speech.speak(isOnRoute ? `Caution. ${message}` : `The route avoids a report: ${message}`, {
-        language: "en-US",
-      });
+      Speech.speak(
+        isOnRoute ? t("guide.caution", { message }) : t("guide.avoidsReport", { message }),
+        { language: language() },
+      );
     }
     if (preferences.current.vibration) vibrateWarning();
   }
@@ -124,12 +125,13 @@ export default function useNavigation({
       duration: 600,
     });
     const preview = guidance(initialRoute, { latitude: lat, longitude: lon }, 1);
-    rawDirection.current = preview?.text || "Waiting for GPS…";
-    setTurnText(localized(rawDirection.current));
-    setThenText(localized(preview?.thenText || ""));
-    setTrackingMessage(
-      "Route-start preview. Waiting for an accurate GPS fix to follow your position.",
-    );
+    rawDirection.current = {
+      text: preview?.text || t("guide.waitingGps"),
+      direction: preview?.direction || null,
+    };
+    setTurnText(localized(rawDirection.current.text, rawDirection.current.direction));
+    setThenText(localized(preview?.thenText || "", preview?.thenDirection));
+    setTrackingMessage(t("guide.preview"));
 
     const { onRoute, avoided } = routeReports(initialRoute, null);
     [...onRoute, ...avoided].forEach((h) => h.id && announcedReports.current.add(h.id));
@@ -137,19 +139,21 @@ export default function useNavigation({
 
     if (preferences.current.voice) {
       Speech.stop();
-      Speech.speak("From the route start.", { language: "en-US" });
-      Speech.speak(localized(rawDirection.current), { language: language() });
-      if (notice) Speech.speak(notice, { language: "en-US" });
+      Speech.speak(t("guide.fromStart"), { language: language() });
+      Speech.speak(localized(rawDirection.current.text, rawDirection.current.direction), {
+        language: language(),
+      });
+      if (notice) Speech.speak(notice, { language: language() });
     }
     if (notice && preferences.current.vibration) vibrateWarning();
   }
 
   function handleOffRoute(here) {
     tracking.current.offRoute++;
-    setTrackingMessage("Checking your position against the route…");
+    setTrackingMessage(t("guide.checking"));
     if (tracking.current.offRoute < 2) return;
-    setTurnText("Off route. Updating directions…");
-    setTrackingMessage("You are away from the mapped route.");
+    setTurnText(t("guide.offRouteTitle"));
+    setTrackingMessage(t("guide.awayFromRoute"));
     const now = Date.now();
     const reroute = shouldReroute(
       tracking.current.offRoute,
@@ -162,7 +166,7 @@ export default function useNavigation({
     tracking.current.lastReroute = now;
     if (preferences.current.voice) {
       Speech.stop();
-      Speech.speak("You are off route. Updating directions.", { language: "en-US" });
+      Speech.speak(t("guide.offRouteSpoken"), { language: language() });
     }
     onReroute(here);
   }
@@ -183,7 +187,7 @@ export default function useNavigation({
         Number.isFinite(position.timestamp) && Date.now() - position.timestamp > STALE_FIX_MS;
       if (stale || !Number.isFinite(here.accuracy) || here.accuracy > MAX_FIX_ACCURACY_M) {
         setGpsLocked(false);
-        setTrackingMessage("Waiting for a more accurate GPS fix. Turn guidance is paused.");
+        setTrackingMessage(t("guide.betterFix"));
         return;
       }
       setGpsLocked(true);
@@ -194,7 +198,7 @@ export default function useNavigation({
       );
       const next = guidance(activeRoute, here, stepIndexRef.current);
       if (!next) {
-        setTrackingMessage("This route has no turn instructions. Please find a new route.");
+        setTrackingMessage(t("guide.noInstructions"));
         return;
       }
       if (next.offRoute) {
@@ -204,17 +208,13 @@ export default function useNavigation({
 
       tracking.current.offRoute = 0;
       const movingBack = next.progress < tracking.current.progress - BACKWARD_TOLERANCE_M;
-      setTrackingMessage(
-        movingBack
-          ? "You appear to be moving away from the next turn. Check your direction."
-          : FOLLOWING_MESSAGE,
-      );
+      setTrackingMessage(movingBack ? t("guide.movingAway") : t("guide.following"));
       tracking.current.progress = Math.max(tracking.current.progress, next.progress);
       stepIndexRef.current = next.index;
       setStepIndex(next.index);
-      rawDirection.current = next.text;
-      setTurnText(localized(next.text));
-      setThenText(localized(next.thenText));
+      rawDirection.current = { text: next.text, direction: next.direction };
+      setTurnText(localized(next.text, next.direction));
+      setThenText(localized(next.thenText, next.thenDirection));
       fullMapRef.current?.animateCamera(followCamera(here), { duration: 600 });
 
       const warning = hazardWarning(activeRoute, here, hazardAnnouncements.current);
@@ -224,7 +224,7 @@ export default function useNavigation({
       spokenKey.current = next.announcementKey;
       if (preferences.current.voice) {
         if (warning) hazardAnnouncements.current.add(warning.key);
-        say(next.text, warning);
+        say(next.text, warning, next.direction);
       }
       if (preferences.current.vibration) vibrateTurn();
     };
@@ -234,10 +234,7 @@ export default function useNavigation({
     if (starting || navigating) return;
     const initialRoute = routeWithChoice(routeRef.current, preferences.current.routeChoice);
     if (!initialRoute?.steps?.length || initialRoute.profile_route?.blocked) {
-      Alert.alert(
-        "Route not ready",
-        "Choose a destination and wait for an accessible route before starting navigation.",
-      );
+      Alert.alert(t("guide.notReadyTitle"), t("guide.notReadyBody"));
       return;
     }
     setStarting(true);
@@ -252,7 +249,7 @@ export default function useNavigation({
       previewFromStart(initialRoute);
       setMapOpen(true);
       setNavigating(true);
-      setApiMessage("Waiting for GPS location…");
+      setApiMessage(t("guide.waitingGpsLocation"));
 
       const update = makeGuidanceUpdater(mySession, initialRoute);
       const seed = locationRef.current;
@@ -268,17 +265,14 @@ export default function useNavigation({
         return;
       }
       watch.current = subscription;
-      setApiMessage("Navigation started. Waiting for GPS updates if needed.");
+      setApiMessage(t("guide.started"));
     } catch (error) {
       if (mySession !== session.current) return;
       watch.current?.remove();
       watch.current = null;
       setNavigating(false);
       setGpsLocked(false);
-      Alert.alert(
-        "Could not start navigation",
-        error.message || "Check location permission and try again.",
-      );
+      Alert.alert(t("guide.couldNotStart"), error.message || t("guide.checkPermission"));
     } finally {
       setStarting(false);
     }

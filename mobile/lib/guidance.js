@@ -91,24 +91,33 @@ export function guidance(route, location, previous = 1) {
   const instruction = speakable(steps[index].instruction);
   const arrived = isLast && meters < AT_STEP_M && current.gap < ARRIVAL_GAP_M;
 
+  // `text` is the English sentence; `direction` says the same thing as data so other
+  // languages can build their own sentence (see directionSentence in voiceLanguage.js).
   let text;
+  let direction;
   if (arrived) {
     text = "You have arrived";
+    direction = { kind: "arrived" };
   } else if (meters < AT_STEP_M) {
     text = instruction;
+    direction = { kind: "step", step: steps[index] };
   } else if (isLast) {
     text = `Continue straight for ${roundedMeters(meters)} meters`;
+    direction = { kind: "ahead", meters: roundedMeters(meters), then: null };
   } else {
     text = `Continue straight for ${roundedMeters(meters)} meters, then ${instruction}`;
+    direction = { kind: "ahead", meters: roundedMeters(meters), then: steps[index] };
   }
 
   const following = steps[index + 1];
   let thenText = "";
+  let thenDirection = null;
   if (following) {
     const gapToFollowing = Math.max(0, stepProgress(following) - stepProgress(steps[index]));
     thenText = `Continue straight for ${roundedMeters(gapToFollowing)} meters, then ${speakable(
       following.instruction,
     )}`;
+    thenDirection = { kind: "ahead", meters: roundedMeters(gapToFollowing), then: following };
   }
 
   let bucket = "ahead";
@@ -120,6 +129,8 @@ export function guidance(route, location, previous = 1) {
     index,
     text,
     thenText,
+    direction,
+    thenDirection,
     meters,
     progress: current.progress,
     gap: current.gap,

@@ -6,6 +6,7 @@ import { Alert, Text, View } from "react-native";
 import Button from "../components/Button";
 import { GENTLE_SLOPE_PCT, MAX_RAMP_SLOPE_PCT, STORAGE_KEYS } from "../constants";
 import useTheme from "../hooks/useTheme";
+import { t } from "../lib/i18n";
 
 const SAMPLE_INTERVAL_MS = 100;
 const SMOOTHING_SAMPLES = 10; // About one second of readings.
@@ -31,9 +32,9 @@ export function slopePercent(gravity, flat) {
 }
 
 function verdict(percent, colors) {
-  if (percent <= GENTLE_SLOPE_PCT) return { color: colors.green, label: "Gentle" };
-  if (percent <= MAX_RAMP_SLOPE_PCT) return { color: colors.amber, label: "Steep for some users" };
-  return { color: colors.red, label: "Steeper than a 1:12 ramp" };
+  if (percent <= GENTLE_SLOPE_PCT) return { color: colors.green, label: t("slope.gentle") };
+  if (percent <= MAX_RAMP_SLOPE_PCT) return { color: colors.amber, label: t("slope.steepForSome") };
+  return { color: colors.red, label: t("slope.steeperThanRamp") };
 }
 
 function severityFor(percent) {
@@ -103,9 +104,9 @@ export default function SlopeScreen({ backend, location, onReportsChanged }) {
       const saved = await backend.api("/report", { method: "POST", body: form });
       backend.setHazards([...backend.hazards.filter((h) => h.id !== saved.id), saved]);
       await onReportsChanged();
-      Alert.alert("Slope saved", "The measured slope was added as a community report.");
+      Alert.alert(t("slope.savedTitle"), t("slope.savedBody"));
     } catch (error) {
-      Alert.alert("Could not save slope", error.message);
+      Alert.alert(t("slope.saveError"), error.message);
     } finally {
       setSaving(false);
     }
@@ -114,21 +115,18 @@ export default function SlopeScreen({ backend, location, onReportsChanged }) {
   if (!available) {
     return (
       <>
-        <Text style={styles.title}>Slope meter</Text>
-        <Text style={styles.offline}>This phone does not report motion sensor readings.</Text>
+        <Text style={styles.title}>{t("slope.title")}</Text>
+        <Text style={styles.offline}>{t("slope.noSensor")}</Text>
       </>
     );
   }
 
   return (
     <>
-      <Text style={styles.title}>Slope meter</Text>
-      <Text style={styles.body}>
-        1. Place the phone flat on level ground and tap Zero. 2. Lay it flat on the ramp, pointing
-        up or down the slope. 3. Wait for the reading to settle.
-      </Text>
+      <Text style={styles.title}>{t("slope.title")}</Text>
+      <Text style={styles.body}>{t("slope.instructions")}</Text>
       <Button
-        label={flat ? "Zero again on flat ground" : "Zero on flat ground"}
+        label={flat ? t("slope.zeroAgain") : t("slope.zero")}
         icon="crosshairs-gps"
         selected={!flat}
         disabled={!gravity}
@@ -138,23 +136,20 @@ export default function SlopeScreen({ backend, location, onReportsChanged }) {
 
       <View style={styles.card} accessible accessibilityLiveRegion="polite">
         {percent == null ? (
-          <Text style={styles.body}>
-            {flat ? "Waiting for sensor readings…" : "Zero the meter before measuring."}
-          </Text>
+          <Text style={styles.body}>{flat ? t("slope.waiting") : t("slope.zeroFirst")}</Text>
         ) : (
           <>
             <Text style={[styles.slopeValue, { color: result.color }]}>{percent.toFixed(1)}%</Text>
             <Text style={[styles.slopeVerdict, { color: result.color }]}>{result.label}</Text>
             <Text style={styles.caption}>
-              Accessible ramps are usually no steeper than 1:12 ({MAX_RAMP_SLOPE_PCT.toFixed(1)}%).
-              Phone readings are estimates; they do not certify a ramp.
+              {t("slope.rampNote", { percent: MAX_RAMP_SLOPE_PCT.toFixed(1) })}
             </Text>
           </>
         )}
       </View>
 
       <Button
-        label={saving ? "Saving…" : "Save as steep slope report"}
+        label={saving ? t("common.saving") : t("slope.save")}
         icon="content-save-outline"
         disabled={percent == null || saving}
         onPress={saveAsReport}

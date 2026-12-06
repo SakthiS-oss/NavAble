@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Modal, Pressable, SafeAreaView, ScrollView, Text, View } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
-import { FOLLOWING_MESSAGE, UMD_CENTER } from "../constants";
+import { UMD_CENTER } from "../constants";
 import {
   issueMessage,
   placeToLatLng,
@@ -15,10 +15,11 @@ import useTheme from "../hooks/useTheme";
 import Button from "./Button";
 import HazardMarker from "./HazardMarker";
 import StepList from "./StepList";
+import { isRTL, t } from "../lib/i18n";
 
 const FIT_PADDING = { top: 180, right: 45, bottom: 240, left: 45 };
 
-function DirectionsList({ steps, currentIndex = null }) {
+function DirectionsList({ steps, currentIndex = null, language }) {
   const { styles } = useTheme();
   return (
     <ScrollView style={styles.directionsScroll} nestedScrollEnabled>
@@ -26,6 +27,7 @@ function DirectionsList({ steps, currentIndex = null }) {
         steps={steps}
         currentIndex={currentIndex}
         showTitle={false}
+        language={language}
         style={styles.directionsList}
       />
     </ScrollView>
@@ -37,6 +39,7 @@ function DirectionsList({ steps, currentIndex = null }) {
 // current step.
 function NavigationOverlay({
   nav,
+  language,
   steps,
   trip,
   hazard,
@@ -54,8 +57,8 @@ function NavigationOverlay({
   const { styles } = useTheme();
   // Only show the tracking status when something needs the traveler's attention.
   let notice = "";
-  if (loading) notice = `Updating your route… ${routeElapsed}s`;
-  else if (nav.trackingMessage !== FOLLOWING_MESSAGE) notice = nav.trackingMessage;
+  if (loading) notice = t("map.updatingRoute", { seconds: routeElapsed });
+  else if (nav.trackingMessage !== t("guide.following")) notice = nav.trackingMessage;
   return (
     <>
       <View pointerEvents="box-none">
@@ -75,23 +78,26 @@ function NavigationOverlay({
         {hazard && (
           <View accessibilityRole="alert" style={styles.navHazard}>
             <Text style={styles.navHazardText} numberOfLines={3}>
-              Possible issue on your route: {issueMessage(hazard)}
+              {t("map.issueOnRoute", { message: issueMessage(hazard) })}
             </Text>
           </View>
         )}
       </View>
 
       <View style={styles.navBar}>
-        {showDirections && <DirectionsList steps={steps.slice(nav.stepIndex)} currentIndex={0} />}
+        {showDirections && (
+          <DirectionsList steps={steps.slice(nav.stepIndex)} currentIndex={0} language={language} />
+        )}
         <Text style={styles.navTrip}>
-          {trip.minutes} min · {trip.distance} m<Text style={styles.caption}> remaining</Text>
+          {t("common.minMeters", { minutes: trip.minutes, meters: trip.distance })}
+          <Text style={styles.caption}>{t("map.remaining")}</Text>
         </Text>
-        {loading && <Button label="Cancel route update" onPress={onCancelRoute} />}
+        {loading && <Button label={t("map.cancelRouteUpdate")} onPress={onCancelRoute} />}
         <View style={styles.row}>
           <Button
             iconOnly
             icon="format-list-bulleted"
-            label={showDirections ? "Hide directions" : "Show all directions"}
+            label={showDirections ? t("map.hideDirections") : t("map.showDirections")}
             selected={showDirections}
             onPress={onToggleDirections}
           />
@@ -99,11 +105,11 @@ function NavigationOverlay({
           <Button
             iconOnly
             icon={voice ? "volume-high" : "volume-off"}
-            label={voice ? "Mute" : "Unmute"}
+            label={voice ? t("map.mute") : t("map.unmute")}
             onPress={onToggleVoice}
           />
-          <Button iconOnly icon="crosshairs-gps" label="Recenter" onPress={onRecenter} />
-          <Button label="End" destructive onPress={onEnd} />
+          <Button iconOnly icon="crosshairs-gps" label={t("map.recenter")} onPress={onRecenter} />
+          <Button label={t("map.end")} destructive onPress={onEnd} />
         </View>
       </View>
     </>
@@ -113,6 +119,7 @@ function NavigationOverlay({
 // Before starting: route summary, report notices and the Start button.
 function PreviewOverlay({
   nav,
+  language,
   steps,
   trip,
   destination,
@@ -133,40 +140,37 @@ function PreviewOverlay({
       <View style={styles.mapPanel}>
         <Text style={styles.cardTitle}>{destination?.name}</Text>
         <Text style={styles.body}>
-          {loading ? `Updating your route… ${routeElapsed}s · no time limit` : "Route preview"}
+          {loading
+            ? t("map.updatingRouteNoLimit", { seconds: routeElapsed })
+            : t("map.routePreview")}
         </Text>
-        <Text style={styles.caption}>
-          Dashed red over green: standard and mobility share this section · green: mobility only ·
-          blue: avoids a reported issue.
-        </Text>
+        <Text style={styles.caption}>{t("map.legend")}</Text>
         {blocked && (
           <View accessibilityRole="alert" style={styles.reportWarning}>
-            <Text style={styles.reportWarningTitle}>Reference route only</Text>
-            <Text style={styles.body}>
-              No route matches your saved needs. The dashed standard route may be unsuitable.
-            </Text>
+            <Text style={styles.reportWarningTitle}>{t("map.referenceTitle")}</Text>
+            <Text style={styles.body}>{t("map.referenceBody")}</Text>
           </View>
         )}
         {onRoute.length > 0 && (
           <View accessibilityRole="alert" style={styles.reportWarning}>
-            <Text style={styles.reportWarningTitle}>Possible issue on the selected route</Text>
+            <Text style={styles.reportWarningTitle}>{t("map.issueSelectedTitle")}</Text>
             <Text style={styles.body}>{issueMessage(onRoute[0])}</Text>
           </View>
         )}
         {avoided.length > 0 && (
           <View accessibilityRole="alert" style={styles.reportNotice}>
-            <Text style={styles.reportWarningTitle}>Issue reported on the standard route</Text>
+            <Text style={styles.reportWarningTitle}>{t("map.issueStandardTitle")}</Text>
             <Text style={styles.body}>{issueMessage(avoided[0])}</Text>
           </View>
         )}
       </View>
 
       <View style={styles.mapPanel}>
-        {showDirections && <DirectionsList steps={steps} />}
+        {showDirections && <DirectionsList steps={steps} language={language} />}
         <Text style={styles.title}>
           {trip.minutes} min · {trip.distance} m
         </Text>
-        <Text style={styles.caption}>Estimated trip · Conditions may be unassessed</Text>
+        <Text style={styles.caption}>{t("map.estimatedTrip")}</Text>
         {steps.length > 0 && (
           <Pressable
             accessibilityRole="button"
@@ -174,25 +178,27 @@ function PreviewOverlay({
             onPress={onToggleDirections}
           >
             <Text style={styles.link}>
-              {showDirections ? "Hide directions" : `Show all directions (${steps.length})`}
+              {showDirections
+                ? t("map.hideDirections")
+                : t("map.showDirectionsCount", { count: steps.length })}
             </Text>
           </Pressable>
         )}
-        {loading && <Button label="Cancel route request" onPress={onCancelRoute} />}
+        {loading && <Button label={t("nav.cancelRouteRequest")} onPress={onCancelRoute} />}
         <View style={styles.row}>
-          <Button label="Recenter" onPress={onRecenter} />
-          {blocked && <Button label="Close map" onPress={() => nav.setMapOpen(false)} />}
+          <Button label={t("map.recenter")} onPress={onRecenter} />
+          {blocked && <Button label={t("map.closeMap")} onPress={() => nav.setMapOpen(false)} />}
           {!blocked && (
             <Button
-              label={nav.starting ? "Starting…" : "Start"}
+              label={nav.starting ? t("nav.starting") : t("nav.start")}
               selected
               disabled={nav.starting || loading}
               onPress={nav.startNavigation}
             />
           )}
-          <Button label="Back" onPress={onClose} />
+          <Button label={t("map.back")} onPress={onClose} />
         </View>
-        <Text style={styles.caption}>© OpenStreetMap contributors · USGS terrain</Text>
+        <Text style={styles.caption}>{t("common.attribution")}</Text>
       </View>
     </>
   );
@@ -201,6 +207,7 @@ function PreviewOverlay({
 // Full-screen map used for route preview and turn-by-turn navigation.
 export default function MapPanel({
   route,
+  language,
   routeChoice,
   destination,
   location,
@@ -253,7 +260,7 @@ export default function MapPanel({
 
   return (
     <Modal visible animationType="slide" onRequestClose={close}>
-      <View style={styles.page}>
+      <View style={[styles.page, { direction: isRTL(language) ? "rtl" : "ltr" }]}>
         <MapView
           ref={nav.fullMapRef}
           style={styles.fullScreenMap}
@@ -311,6 +318,7 @@ export default function MapPanel({
           {nav.navigating ? (
             <NavigationOverlay
               nav={nav}
+              language={language}
               steps={steps}
               trip={trip}
               hazard={onRoute[0]}
@@ -328,6 +336,7 @@ export default function MapPanel({
           ) : (
             <PreviewOverlay
               nav={nav}
+              language={language}
               steps={steps}
               trip={trip}
               destination={destination}

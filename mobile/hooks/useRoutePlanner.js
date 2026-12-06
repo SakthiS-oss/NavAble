@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 
 import { HAZARD_POLL_MS } from "../constants";
 import { placeToLatLng, routeWithChoice, toLatLng, validChoice } from "../lib/routes";
+import { t } from "../lib/i18n";
 
 const FIT_PADDING = { top: 40, right: 35, bottom: 40, left: 35 };
 
@@ -75,7 +76,7 @@ export default function useRoutePlanner({ backend, location, preferences, navRef
     setRouteElapsed(0);
     setLoading(true);
     setRouteError("");
-    setApiMessage("Requesting route from backend…");
+    setApiMessage(t("plan.requesting"));
     try {
       const prefs = preferences.current;
       const data = await api("/route/personalized", {
@@ -100,10 +101,7 @@ export default function useRoutePlanner({ backend, location, preferences, navRef
       if (navigating()) {
         if (selected.profile_route.blocked) {
           navRef.current.endNavigation(true);
-          Alert.alert(
-            "No route matches your profile",
-            "Navigation stopped because no route meets your selected restrictions. The standard walking route will remain visible for reference.",
-          );
+          Alert.alert(t("plan.noMatchTitle"), t("plan.noMatchBody"));
         } else {
           navRef.current.announceNewReports(data, choice);
         }
@@ -155,7 +153,7 @@ export default function useRoutePlanner({ backend, location, preferences, navRef
     }
     setRouteError("");
     if (!target) {
-      setRouteError("Choose a destination before finding a route.");
+      setRouteError(t("plan.chooseDestination"));
       return;
     }
     const requestGeneration = generation.current;
@@ -164,7 +162,7 @@ export default function useRoutePlanner({ backend, location, preferences, navRef
       try {
         from = await location.acquireLocation();
       } catch (error) {
-        setRouteError(`Location: ${error.message}`);
+        setRouteError(t("plan.locationError", { message: error.message }));
         return;
       }
     }

@@ -4,6 +4,7 @@ import { Linking, Text, TextInput, View } from "react-native";
 import { uniquePlaces } from "../lib/placeResults";
 import useTheme from "../hooks/useTheme";
 import Button from "./Button";
+import { t } from "../lib/i18n";
 
 const searchCache = new Map();
 export default function PlaceSearch({ places = [], label, selected, onSelect, api }) {
@@ -79,8 +80,7 @@ export default function PlaceSearch({ places = [], label, selected, onSelect, ap
       searchCache.set(cacheKey, { time: Date.now(), results: matches });
       if (searchCache.size > 128) searchCache.delete(searchCache.keys().next().value);
       setResults(matches);
-      if (!matches.length && !localMatches.length)
-        setError("No matching places. Try a building name or street address.");
+      if (!matches.length && !localMatches.length) setError(t("search.noMatches"));
     } catch (failure) {
       if (requestVersion === version.current) setError(failure.message);
     } finally {
@@ -90,8 +90,8 @@ export default function PlaceSearch({ places = [], label, selected, onSelect, ap
   return (
     <View>
       <TextInput
-        accessibilityLabel={`Search ${label} places`}
-        placeholder="Search buildings, places, or addresses"
+        accessibilityLabel={label === "start" ? t("search.a11yStart") : t("search.a11yDestination")}
+        placeholder={t("search.placeholder")}
         value={query}
         onFocus={() => setFocused(true)}
         returnKeyType="search"
@@ -109,7 +109,13 @@ export default function PlaceSearch({ places = [], label, selected, onSelect, ap
       />
       {(busy || (query.trim().length >= 2 && query !== selected?.name)) && (
         <Button
-          label={busy ? "Searching more places…" : `Search all ${label} places`}
+          label={
+            busy
+              ? t("search.searching")
+              : label === "start"
+                ? t("search.allStart")
+                : t("search.allDestination")
+          }
           disabled={busy || query.trim().length < 2}
           onPress={search}
         />
@@ -120,7 +126,7 @@ export default function PlaceSearch({ places = [], label, selected, onSelect, ap
         </Text>
       )}
       {visibleMatches.length > 0 && (
-        <Text style={styles.caption || styles.body}>Matching places</Text>
+        <Text style={styles.caption || styles.body}>{t("search.matching")}</Text>
       )}
       {visibleMatches.map((place) => (
         <Button
@@ -144,7 +150,7 @@ export default function PlaceSearch({ places = [], label, selected, onSelect, ap
           style={styles.body}
           onPress={() => Linking.openURL("https://www.openstreetmap.org/copyright")}
         >
-          Search: Photon · © OpenStreetMap contributors
+          {t("search.attribution")}
         </Text>
       )}
     </View>

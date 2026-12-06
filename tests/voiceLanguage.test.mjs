@@ -77,3 +77,77 @@ test("hazard templates preserve thresholds without speaking raw types or IDs", (
     /Path issue/,
   );
 });
+
+const { directionSentence } = await import(
+  "data:text/javascript;base64," +
+    readFileSync(new URL("../mobile/lib/voiceLanguage.js", import.meta.url)).toString("base64")
+);
+const turnOnto = {
+  maneuver: "turn",
+  strength: "turn",
+  side: "right",
+  street: "Campus Drive",
+  instruction: "Turn right onto Campus Drive",
+};
+
+test("English directions are never rebuilt from step data", () => {
+  assert.equal(directionSentence({ kind: "step", step: turnOnto }, "en-US"), null);
+  assert.equal(directionSentence({ kind: "arrived" }, undefined), null);
+});
+
+test("other languages build directions with street names in natural order", () => {
+  const step = { kind: "step", step: turnOnto };
+  assert.equal(directionSentence(step, "es-ES"), "Gira a la derecha hacia Campus Drive");
+  assert.equal(directionSentence(step, "hi-IN"), "Campus Drive की ओर दाएँ मुड़ें");
+  assert.equal(directionSentence(step, "fr-FR"), "Tournez à droite sur Campus Drive");
+  assert.equal(directionSentence(step, "zh-CN"), "右转进入Campus Drive");
+  assert.equal(directionSentence(step, "ar-SA"), "انعطف يميناً إلى Campus Drive");
+  const ahead = {
+    kind: "ahead",
+    meters: 35,
+    then: { maneuver: "turn", strength: "bear", side: "left", street: null },
+  };
+  assert.equal(
+    directionSentence(ahead, "es-ES"),
+    "Continúa recto 35 metros, luego gira ligeramente a la izquierda",
+  );
+  assert.equal(
+    directionSentence({ kind: "ahead", meters: 20, then: null }, "hi-IN"),
+    "सीधे 20 मीटर चलें",
+  );
+  assert.equal(directionSentence({ kind: "arrived" }, "fr-FR"), "Vous êtes arrivé");
+  assert.equal(
+    directionSentence(
+      { kind: "step", step: { maneuver: "continue", street: "Regents Drive" } },
+      "zh-CN",
+    ),
+    "沿Regents Drive继续前行",
+  );
+  assert.equal(
+    directionSentence(
+      { kind: "step", step: { maneuver: "hazard", hazard_type: "stairs", ahead_m: 12 } },
+      "es-ES",
+    ),
+    "Escaleras a unos 12 metros",
+  );
+});
+
+test("steps without data fall back instead of guessing", () => {
+  const old = { kind: "step", step: { instruction: "Turn right" } };
+  assert.equal(directionSentence(old, "es-ES"), null);
+  assert.equal(
+    directionSentence({ kind: "ahead", meters: 5, then: { instruction: "x" } }, "fr-FR"),
+    null,
+  );
+});
+
+test("directions list keeps English as-is and translates other languages", async () => {
+  const { stepText } = await import(
+    "data:text/javascript;base64," +
+      readFileSync(new URL("../mobile/lib/voiceLanguage.js", import.meta.url)).toString("base64")
+  );
+  assert.equal(stepText(turnOnto, "en-US"), "Turn right onto Campus Drive");
+  assert.equal(stepText(turnOnto, "hi-IN"), "Campus Drive की ओर दाएँ मुड़ें");
+  // A step without data still gets the older phrase translation.
+  assert.equal(stepText({ instruction: "Turn left" }, "es-ES"), "Gira a la izquierda");
+});

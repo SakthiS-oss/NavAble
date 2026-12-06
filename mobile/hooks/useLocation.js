@@ -2,6 +2,7 @@ import * as Location from "expo-location";
 import { useEffect, useRef, useState } from "react";
 
 import { getCurrentFix } from "../lib/location";
+import { t } from "../lib/i18n";
 
 function toFix(position) {
   return {
@@ -40,9 +41,7 @@ export default function useLocation() {
       const result = await Location.requestForegroundPermissionsAsync();
       setPermission(result.status === "granted");
       if (result.status !== "granted") {
-        throw new Error(
-          "Allow location access for Expo Go in your phone settings to use My location.",
-        );
+        throw new Error(t("location.allow"));
       }
       const here = toFix(await getCurrentFix(Location, null, abort.current.signal));
       setLocation(here);

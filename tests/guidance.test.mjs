@@ -86,3 +86,14 @@ test("a GPS jump sends the 10 meter warning without stale 30 meter warnings", ()
   seen.add(near.key);
   assert.equal(hazardWarning(hazardRoute, { latitude: 39.0003, longitude: -77 }, seen), null);
 });
+
+test("guidance describes the same direction as data and keeps the English text", () => {
+  const start = guidance(route, { latitude: 39, longitude: -77 }, 1);
+  assert.match(start.text, /^Continue straight for \d+ meters, then Turn right$/);
+  assert.equal(start.direction.kind, "ahead");
+  assert.equal(start.direction.then, route.steps[1]);
+  assert.equal(start.thenDirection.then, route.steps[2]);
+  const end = guidance(route, { latitude: 39.001, longitude: -76.999 }, 2);
+  assert.equal(end.text, "You have arrived");
+  assert.deepEqual(end.direction, { kind: "arrived" });
+});

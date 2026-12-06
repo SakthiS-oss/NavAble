@@ -9,6 +9,7 @@ import StepList from "../components/StepList";
 import { routeReports, routeWithChoice } from "../lib/routes";
 import { LANGUAGES } from "../lib/voiceLanguage";
 import useTheme from "../hooks/useTheme";
+import { t } from "../lib/i18n";
 
 function StatusPill({ online }) {
   const { styles } = useTheme();
@@ -16,7 +17,7 @@ function StatusPill({ online }) {
     <View style={[styles.statusPill, online ? styles.statusOnline : styles.statusOffline]}>
       <View style={[styles.statusDot, online ? styles.dotOnline : styles.dotOffline]} />
       <Text style={[styles.status, online ? styles.good : styles.bad]}>
-        {online ? "Connected" : "Offline"}
+        {online ? t("nav.connected") : t("nav.offline")}
       </Text>
     </View>
   );
@@ -25,10 +26,10 @@ function StatusPill({ online }) {
 function Legend({ showAvoiding }) {
   const { colors, styles } = useTheme();
   const items = [
-    [colors.red, "Standard walking"],
-    [colors.green, "Your mobility route"],
+    [colors.red, t("nav.legendStandard")],
+    [colors.green, t("nav.legendMobility")],
   ];
-  if (showAvoiding) items.push([colors.blue, "Avoids reported issue"]);
+  if (showAvoiding) items.push([colors.blue, t("nav.legendAvoids")]);
   return (
     <View style={styles.routeLegend}>
       {items.map(([color, label]) => (
@@ -42,9 +43,9 @@ function Legend({ showAvoiding }) {
 }
 
 function findRouteLabel({ locating, loading, routeElapsed }) {
-  if (locating) return "Getting location…";
-  if (loading) return `Finding route… ${routeElapsed}s`;
-  return "Find route";
+  if (locating) return t("nav.gettingLocation");
+  if (loading) return t("nav.findingRoute", { seconds: routeElapsed });
+  return t("nav.findRoute");
 }
 
 export default function NavigateScreen({
@@ -65,48 +66,46 @@ export default function NavigateScreen({
   const avoiding = route?.hazard_avoiding_route;
   const languageName = LANGUAGES.find(([code]) => code === profile.language)?.[1];
 
-  let startLabel = "Start mobility route";
-  if (nav.starting) startLabel = "Starting…";
-  else if (routeChoice === "avoid") startLabel = "Start issue-avoiding route";
+  let startLabel = t("nav.startMobility");
+  if (nav.starting) startLabel = t("nav.starting");
+  else if (routeChoice === "avoid") startLabel = t("nav.startAvoiding");
 
   return (
     <>
       <View style={styles.navHeader}>
         <View>
-          <Text style={styles.eyebrow}>NAVABLE · UMD CAMPUS</Text>
-          <Text style={styles.title}>Navigate</Text>
+          <Text style={styles.eyebrow}>{t("nav.eyebrow")}</Text>
+          <Text style={styles.title}>{t("nav.title")}</Text>
         </View>
         <StatusPill online={backend.online} />
       </View>
-      <Text style={styles.subtitle}>A better path starts with what you need.</Text>
-      {!backend.online && (
-        <Text style={styles.offline}>Connect to the backend to find routes.</Text>
-      )}
+      <Text style={styles.subtitle}>{t("nav.subtitle")}</Text>
+      {!backend.online && <Text style={styles.offline}>{t("nav.connectBackend")}</Text>}
 
       <Button label={voiceWords.voice} icon="microphone" selected onPress={onVoice} />
-      <Text style={styles.caption}>{languageName} · Change voice language in Settings</Text>
+      <Text style={styles.caption}>{t("nav.languageHint", { language: languageName })}</Text>
 
-      <Text style={styles.label}>Start</Text>
+      <Text style={styles.label}>{t("nav.start")}</Text>
       <PlaceSearch
         places={backend.places}
         label="start"
-        selected={planner.originPlace || { name: "My location" }}
+        selected={planner.originPlace || { name: t("common.myLocation") }}
         api={backend.api}
         onSelect={planner.chooseOrigin}
       />
       <Pressable accessibilityRole="button" onPress={planner.chooseMyLocation}>
         <Text style={styles.link}>
-          {location.locating ? "Getting your location…" : "Use my location"}
+          {location.locating ? t("nav.gettingYourLocation") : t("nav.useMyLocation")}
         </Text>
       </Pressable>
       {location.locating && (
-        <Button label="Cancel location request" onPress={location.cancelLocation} />
+        <Button label={t("nav.cancelLocation")} onPress={location.cancelLocation} />
       )}
       {!planner.originPlace && !!location.locationError && (
         <Text style={styles.offline}>{location.locationError}</Text>
       )}
 
-      <Text style={styles.label}>Destination</Text>
+      <Text style={styles.label}>{t("nav.destination")}</Text>
       <PlaceSearch
         places={backend.places}
         label="destination"
@@ -117,16 +116,16 @@ export default function NavigateScreen({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Edit saved mobility profile"
+        accessibilityLabel={t("nav.editProfileA11y")}
         onPress={onEditProfile}
         style={styles.profileLink}
       >
         <Text style={styles.body} numberOfLines={2}>
           {profile.savedNeeds
-            ? `Your profile: ${profile.savedNeeds}`
-            : "Set up your mobility profile"}
+            ? t("nav.yourProfile", { needs: profile.savedNeeds })
+            : t("nav.setUpProfile")}
         </Text>
-        <Text style={styles.link}>{profile.savedNeeds ? "Edit" : "Add profile"}</Text>
+        <Text style={styles.link}>{profile.savedNeeds ? t("nav.edit") : t("nav.addProfile")}</Text>
       </Pressable>
 
       <Button
@@ -140,9 +139,7 @@ export default function NavigateScreen({
         style={styles.fullButton}
       />
       {route?.fallback_route?.blocked && (
-        <Text style={styles.offline}>
-          Reference route only: it violates your constraints. Navigation is disabled for this path.
-        </Text>
+        <Text style={styles.offline}>{t("nav.referenceOnly")}</Text>
       )}
       {!!planner.routeError && (
         <Text accessibilityRole="alert" style={styles.offline}>
@@ -160,18 +157,16 @@ export default function NavigateScreen({
         showsUserLocation={location.permission}
       />
       <Legend showAvoiding={!!avoiding && !avoiding.blocked} />
-      <Text style={styles.caption}>
-        UMD College Park · © OpenStreetMap contributors · USGS terrain
-      </Text>
+      <Text style={styles.caption}>{t("nav.mapCaption")}</Text>
 
       {loading && (
         <View>
-          <ActivityIndicator accessibilityLabel="Finding route" color={colors.green} />
+          <ActivityIndicator accessibilityLabel={t("nav.findingRouteA11y")} color={colors.green} />
           <Text accessibilityRole="text" style={styles.caption}>
-            Waiting for route · {routeElapsed}s · no time limit
-            {routeElapsed >= 15 ? ". Taking longer than expected, still waiting." : ""}
+            {t("nav.waitingForRoute", { seconds: routeElapsed })}
+            {routeElapsed >= 15 ? t("nav.takingLonger") : ""}
           </Text>
-          <Button label="Cancel route request" onPress={planner.cancelRoute} />
+          <Button label={t("nav.cancelRouteRequest")} onPress={planner.cancelRoute} />
         </View>
       )}
 
@@ -199,15 +194,15 @@ export default function NavigateScreen({
       <ReportNotices onRoute={onRoute} avoided={avoided} />
       {route && blocked && (
         <View style={styles.reportNotice}>
-          <Text style={styles.reportWarningTitle}>No route matches your saved needs</Text>
+          <Text style={styles.reportWarningTitle}>{t("nav.noRouteTitle")}</Text>
           <Text style={styles.body}>
             {route.walking?.points?.length > 1
-              ? "The standard walking route stays visible for reference and may not meet your needs."
-              : "No route geometry is available for this start and destination."}
+              ? t("nav.noRouteReference")
+              : t("nav.noRouteGeometry")}
           </Text>
         </View>
       )}
-      {route && !blocked && <StepList steps={active.steps} />}
+      {route && !blocked && <StepList steps={active.steps} language={profile.language} />}
       {route?.warnings?.map((warning) => (
         <Text key={warning} style={styles.caption}>
           {warning}

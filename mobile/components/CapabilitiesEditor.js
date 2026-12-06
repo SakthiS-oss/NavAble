@@ -3,6 +3,7 @@ import { Text, TextInput, View } from "react-native";
 
 import useTheme from "../hooks/useTheme";
 import Button from "./Button";
+import { t } from "../lib/i18n";
 
 // Stair handling per profile; any other profile allows stairs.
 const STAIRS_BY_PROFILE = {
@@ -35,20 +36,16 @@ export default function CapabilitiesEditor({ value, onChange }) {
   );
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Your route capabilities</Text>
-      <Text style={styles.body}>
-        Presets are starting suggestions. Your choices below control the route.
-      </Text>
+      <Text style={styles.cardTitle}>{t("caps.title")}</Text>
+      <Text style={styles.body}>{t("caps.intro")}</Text>
       {["stairs", "rough_surface"].map((key) => (
         <View key={key}>
-          <Text style={styles.label}>
-            {key === "stairs" ? "Stairs" : "Rough surfaces / potholes"}
-          </Text>
+          <Text style={styles.label}>{key === "stairs" ? t("caps.stairs") : t("caps.rough")}</Text>
           <View style={styles.row}>
             {[
-              ["allow", "Okay for me"],
-              ["avoid", "Prefer to avoid"],
-              ["block", "Do not use"],
+              ["allow", t("caps.allow")],
+              ["avoid", t("caps.avoid")],
+              ["block", t("caps.block")],
             ].map(([mode, label]) => (
               <Button
                 key={mode}
@@ -60,27 +57,22 @@ export default function CapabilitiesEditor({ value, onChange }) {
           </View>
         </View>
       ))}
-      {number("max_uphill_pct", "Maximum uphill grade (%)", 100)}
-      {number("max_downhill_pct", "Maximum downhill grade (%)", 100)}
-      {number("min_width_m", "Minimum clear width (meters)", 5)}
-      <Text style={styles.body}>
-        Grade is rise or fall per 100 meters. Enter 0 to exclude estimated uphill or downhill; leave
-        blank if you have no limit. Terrain estimates may miss short ramps and cross-slope.
-      </Text>
-      <Text style={styles.label}>Unassessed paths</Text>
+      {number("max_uphill_pct", t("caps.uphill"), 100)}
+      {number("max_downhill_pct", t("caps.downhill"), 100)}
+      {number("min_width_m", t("caps.width"), 5)}
+      <Text style={styles.body}>{t("caps.gradeNote")}</Text>
+      <Text style={styles.label}>{t("caps.unassessed")}</Text>
       <Button
-        label="Show with warnings"
+        label={t("caps.warn")}
         selected={value.unknown_policy === "warn"}
         onPress={() => update("unknown_policy", "warn")}
       />
       <Button
-        label="Exclude unassessed paths"
+        label={t("caps.exclude")}
         selected={value.unknown_policy === "exclude"}
         onPress={() => update("unknown_policy", "exclude")}
       />
-      <Text style={styles.body}>
-        Much of campus is unassessed. Excluding unknown paths may leave no route.
-      </Text>
+      <Text style={styles.body}>{t("caps.unassessedNote")}</Text>
     </View>
   );
 }
@@ -97,7 +89,7 @@ function NumberField({ value, onChange, label, max, positive }) {
       <TextInput
         accessibilityLabel={label}
         keyboardType="decimal-pad"
-        placeholder="No limit specified"
+        placeholder={t("caps.noLimit")}
         value={text}
         onChangeText={(next) => {
           if (!/^\d*\.?\d*$/.test(next)) return;

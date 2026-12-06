@@ -34,6 +34,13 @@ class Step(_OpenModel):
     lat: float
     lon: float
     hazard_id: str | int | None = None
+    # The instruction as data, for building it in other languages (see guidance.py).
+    maneuver: str | None = None
+    strength: str | None = None
+    side: str | None = None
+    street: str | None = None
+    hazard_type: str | None = None
+    ahead_m: float | None = None
 
 
 class RouteResult(_OpenModel):

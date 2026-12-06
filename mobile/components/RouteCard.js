@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 
 import useTheme from "../hooks/useTheme";
 import Button from "./Button";
+import { t } from "../lib/i18n";
 
 function RouteOption({ color, title, meta }) {
   const { styles } = useTheme();
@@ -17,7 +18,7 @@ function RouteOption({ color, title, meta }) {
 }
 
 function summary(route) {
-  return `${route?.minutes || 0} min  ·  ${route?.length_m || 0} m`;
+  return t("common.minMeters", { minutes: route?.minutes || 0, meters: route?.length_m || 0 });
 }
 
 // Route choices for a planned trip: standard vs mobility route, the route that avoids
@@ -30,23 +31,23 @@ export default function RouteCard({ route, routeChoice, onChoose }) {
   return (
     <>
       <View style={[styles.card, styles.routeCard]}>
-        <Text style={styles.eyebrow}>ROUTE OPTIONS</Text>
+        <Text style={styles.eyebrow}>{t("routes.options")}</Text>
         <RouteOption
           color={colors.red}
-          title="Standard walking"
-          meta={route.walking?.blocked ? "No standard route found" : summary(route.walking)}
+          title={t("routes.standard")}
+          meta={route.walking?.blocked ? t("routes.noStandard") : summary(route.walking)}
         />
         <RouteOption
           color={colors.green}
-          title="Your mobility route"
+          title={t("routes.mobility")}
           meta={
-            route.profile_route?.blocked
-              ? "No route matches your saved needs"
-              : summary(route.profile_route)
+            route.profile_route?.blocked ? t("routes.noMobility") : summary(route.profile_route)
           }
         />
         <Button
-          label={routeChoice === "mobility" ? "Mobility route selected" : "Use mobility route"}
+          label={
+            routeChoice === "mobility" ? t("routes.mobilitySelected") : t("routes.useMobility")
+          }
           selected={routeChoice === "mobility"}
           disabled={!!route.profile_route?.blocked}
           onPress={() => onChoose("mobility")}
@@ -56,15 +57,19 @@ export default function RouteCard({ route, routeChoice, onChoose }) {
 
       {avoiding && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Alternative avoiding reported issue</Text>
+          <Text style={styles.cardTitle}>{t("routes.avoidingTitle")}</Text>
           <Text style={styles.body}>
             {avoiding.blocked
               ? route.hazard_avoiding_message
-              : `${avoiding.minutes} min · ${avoiding.length_m} m`}
+              : t("common.minMeters", { minutes: avoiding.minutes, meters: avoiding.length_m })}
           </Text>
           {!avoiding.blocked && (
             <Button
-              label={routeChoice === "avoid" ? "Alternative selected" : "Use this alternative"}
+              label={
+                routeChoice === "avoid"
+                  ? t("routes.alternativeSelected")
+                  : t("routes.useAlternative")
+              }
               selected={routeChoice === "avoid"}
               onPress={() => onChoose("avoid")}
             />
@@ -74,14 +79,18 @@ export default function RouteCard({ route, routeChoice, onChoose }) {
 
       {otherOptions.length > 0 && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Other suitable routes</Text>
+          <Text style={styles.cardTitle}>{t("routes.otherTitle")}</Text>
           {otherOptions.map((option, i) => {
             const choice = `alternative:${i + 1}`;
             return (
               <View key={choice}>
                 <Text style={styles.body}>{option.reason}</Text>
                 <Button
-                  label={`Route ${i + 2}: ${option.minutes} min · ${option.length_m} m`}
+                  label={t("routes.option", {
+                    number: i + 2,
+                    minutes: option.minutes,
+                    meters: option.length_m,
+                  })}
                   selected={routeChoice === choice}
                   onPress={() => onChoose(choice, { showMap: true })}
                 />

@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { API_BASE_URL } from "../config";
 import { requestJson } from "../lib/api";
+import { t } from "../lib/i18n";
 
 // Backend connection state plus the shared places and hazard lists.
 export default function useApi() {
@@ -30,10 +31,10 @@ export default function useApi() {
       const health = await api("/health");
       setPhotoAiAvailable(!!health.photo_ai_available);
       setOnline(true);
-      setApiMessage("Connected to NavAble backend");
+      setApiMessage(t("api.connected"));
     } catch {
       setOnline(false);
-      setApiMessage("Backend offline. Check the API address and Wi-Fi.");
+      setApiMessage(t("api.offline"));
     }
   }, [api]);
 
@@ -44,12 +45,10 @@ export default function useApi() {
     ]);
     if (placesResult.status === "fulfilled" && Array.isArray(placesResult.value)) {
       setPlaces(placesResult.value);
-      setPlacesError(
-        placesResult.value.length ? "" : "No campus destinations were returned by the backend.",
-      );
+      setPlacesError(placesResult.value.length ? "" : t("api.noPlaces"));
     } else {
       const reason = placesResult.reason?.message || "unexpected response";
-      setPlacesError(`Could not load campus destinations: ${reason}`);
+      setPlacesError(t("api.placesError", { reason }));
     }
     if (hazardsResult.status === "fulfilled" && Array.isArray(hazardsResult.value)) {
       setHazards(hazardsResult.value);

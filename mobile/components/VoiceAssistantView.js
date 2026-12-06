@@ -10,6 +10,7 @@ import {
 
 import useTheme from "../hooks/useTheme";
 import Button from "./Button";
+import { t } from "../lib/i18n";
 
 function statusText(phase, words) {
   if (phase === "recording") return words.listening;
@@ -50,11 +51,7 @@ export default function VoiceAssistantView({
 
           {phase === "intro" ? (
             <>
-              <Text style={styles.body}>
-                Voice input sends each recording to OpenAI through NavAble for transcription.
-                NavAble does not store recordings. Continue to allow microphone access. Spoken
-                output on iPhone needs Silent Mode off.
-              </Text>
+              <Text style={styles.body}>{t("voice.privacy")}</Text>
               <Button label={words.listen} icon="microphone" selected onPress={onStart} />
             </>
           ) : (
@@ -71,7 +68,7 @@ export default function VoiceAssistantView({
               )}
               {!!transcript && (
                 <TextInput
-                  accessibilityLabel="Recognized speech"
+                  accessibilityLabel={t("voice.recognizedA11y")}
                   multiline
                   value={transcript}
                   onChangeText={onTranscriptChange}

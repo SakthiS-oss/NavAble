@@ -6,6 +6,7 @@ import { hazardLabel } from "../constants";
 import { issueMessage } from "../lib/routes";
 // Map callouts are always drawn on a white bubble, so they keep the light styles.
 import { LIGHT_STYLES as styles } from "../theme";
+import { t } from "../lib/i18n";
 
 function pinColor(severity, onRoute) {
   if (severity >= 4) return "red";
@@ -17,10 +18,10 @@ function pinColor(severity, onRoute) {
 // `onRoute` markers are the ones shown during navigation and say "Mapped"/"Reported".
 export default function HazardMarker({ hazard, onRoute = false }) {
   const label = hazardLabel(hazard.hazard_type);
-  const origin = hazard.implicit ? "Mapped" : "Reported";
+  const origin = hazard.implicit ? t("map.mapped") : t("map.reported");
   const title = onRoute
-    ? `${origin} ${label.toLowerCase()} · severity ${hazard.severity}/5`
-    : `${label} — severity ${hazard.severity}`;
+    ? t("common.severity", { label: `${origin} · ${label}`, severity: hazard.severity })
+    : t("common.severity", { label, severity: hazard.severity });
 
   return (
     <Marker
@@ -32,21 +33,22 @@ export default function HazardMarker({ hazard, onRoute = false }) {
       <Callout>
         <View style={styles.callout}>
           <Text accessibilityRole="header" style={styles.cardTitle}>
-            {label} · severity {hazard.severity}
-            {onRoute ? "/5" : ""}
+            {t("common.severity", { label, severity: hazard.severity })}
           </Text>
           <Text style={styles.body}>{issueMessage(hazard)}</Text>
           {onRoute && hazard.suggested && (
             <Text style={styles.caption}>
-              Unreviewed photo suggestion: {hazardLabel(hazard.suggested.hazard_type)} · severity{" "}
-              {hazard.suggested.severity}. Not applied to routing.
+              {t("map.photoSuggestion", {
+                label: hazardLabel(hazard.suggested.hazard_type),
+                severity: hazard.suggested.severity,
+              })}
             </Text>
           )}
           {hazard.photo && (
             <Image
               source={{ uri: `${API_BASE_URL}/${hazard.photo}` }}
               style={styles.calloutPhoto}
-              accessibilityLabel="Community-reported barrier photo"
+              accessibilityLabel={t("map.photoA11y")}
             />
           )}
         </View>

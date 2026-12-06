@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 
 import { issueMessage } from "../lib/routes";
 import useTheme from "../hooks/useTheme";
+import { t } from "../lib/i18n";
 
 // Warnings about community reports on the chosen route and on the standard route.
 export default function ReportNotices({ onRoute, avoided, maxOnRoute = 3, maxAvoided = 2 }) {
@@ -10,7 +11,7 @@ export default function ReportNotices({ onRoute, avoided, maxOnRoute = 3, maxAvo
     <>
       {onRoute.length > 0 && (
         <View accessibilityRole="alert" style={styles.reportWarning}>
-          <Text style={styles.reportWarningTitle}>Reported issue on the selected route</Text>
+          <Text style={styles.reportWarningTitle}>{t("notice.onRouteTitle")}</Text>
           {onRoute.slice(0, maxOnRoute).map((hazard) => (
             <Text key={hazard.id} style={styles.body}>
               {issueMessage(hazard)}
@@ -18,14 +19,14 @@ export default function ReportNotices({ onRoute, avoided, maxOnRoute = 3, maxAvo
           ))}
           {onRoute.length > maxOnRoute && (
             <Text style={styles.caption}>
-              {onRoute.length - maxOnRoute} more reports are marked on the map.
+              {t("notice.moreOnMap", { count: onRoute.length - maxOnRoute })}
             </Text>
           )}
         </View>
       )}
       {avoided.length > 0 && (
         <View accessibilityRole="alert" style={styles.reportNotice}>
-          <Text style={styles.reportWarningTitle}>Reported issue on the standard route</Text>
+          <Text style={styles.reportWarningTitle}>{t("notice.standardTitle")}</Text>
           {avoided.slice(0, maxAvoided).map((hazard) => (
             <Text key={hazard.id} style={styles.body}>
               {issueMessage(hazard)}

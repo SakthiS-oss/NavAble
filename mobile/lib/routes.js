@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 // Helpers for reading route responses from the backend.
 
 // Convert backend [lat, lon] pairs into react-native-maps coordinates.
@@ -45,28 +47,28 @@ export function routeReports(route, choice) {
   return { onRoute, avoided };
 }
 
-const ISSUE_PHRASES = {
-  stairs: "a staircase",
-  steep_slope: "a steep slope",
-  rough_surface: "a rough surface",
-  construction: "construction or a path obstruction",
-  narrow_path: "a narrow path",
-  no_curb_cut: "a missing curb cut",
-  heavy_door: "a heavy door",
-  broken_elevator: "an elevator issue",
-  other: "a path issue",
-};
+const ISSUE_TYPES = new Set([
+  "stairs",
+  "steep_slope",
+  "rough_surface",
+  "construction",
+  "narrow_path",
+  "no_curb_cut",
+  "heavy_door",
+  "broken_elevator",
+  "other",
+]);
 
 // A spoken/written description of a report that is clear about how reliable it is.
+// A mapped feature's description comes from OpenStreetMap and is shown as given.
 export function issueMessage(report) {
   if (report?.implicit) {
-    return `${report.description || "Mapped path feature"} (OpenStreetMap). This is mapped information, not a verified community report.`;
+    return t("issue.mapped", { description: report.description || t("issue.mappedFeature") });
   }
-  const subject = ISSUE_PHRASES[report?.hazard_type] || "this path";
-  let message = `Possible issue with ${subject}; it might be best to avoid this route. This community report is unverified.`;
+  const type = ISSUE_TYPES.has(report?.hazard_type) ? report.hazard_type : "unknown";
+  let message = t("issue.possible", { subject: t(`issue.subject.${type}`) });
   if (Number.isFinite(report?.confidence)) {
-    const percent = Math.round(report.confidence * 100);
-    message += ` Confidence weight: ${percent}%; a prioritization heuristic, not a safety rating.`;
+    message += t("issue.confidence", { percent: Math.round(report.confidence * 100) });
   }
   return message;
 }

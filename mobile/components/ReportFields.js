@@ -1,8 +1,9 @@
 import { Switch, Text, TextInput, View } from "react-native";
 
-import { HAZARD_TYPES, REPORT_EXPIRY_OPTIONS } from "../constants";
+import { HAZARD_TYPES, hazardLabel, REPORT_EXPIRY_OPTIONS } from "../constants";
 import useTheme from "../hooks/useTheme";
 import Button from "./Button";
+import { t } from "../lib/i18n";
 
 const SEVERITIES = [1, 2, 3, 4, 5];
 
@@ -27,12 +28,12 @@ export default function ReportFields({ draft }) {
 
   return (
     <>
-      <Text style={styles.label}>What is the hazard?</Text>
+      <Text style={styles.label}>{t("fields.hazardQuestion")}</Text>
       <View style={styles.grid}>
         {HAZARD_TYPES.map((type) => (
           <Button
             key={type.value}
-            label={type.label}
+            label={hazardLabel(type.value)}
             icon={type.icon}
             selected={hazardType === type.value}
             onPress={() => setHazardType(type.value)}
@@ -41,7 +42,7 @@ export default function ReportFields({ draft }) {
         ))}
       </View>
 
-      <Text style={styles.label}>Severity: {severity} of 5</Text>
+      <Text style={styles.label}>{t("fields.severity", { severity })}</Text>
       <View style={styles.row}>
         {SEVERITIES.map((level) => (
           <Button
@@ -53,28 +54,26 @@ export default function ReportFields({ draft }) {
         ))}
       </View>
       <View style={styles.setting}>
-        <Text style={styles.body}>Path is completely closed</Text>
+        <Text style={styles.body}>{t("fields.closed")}</Text>
         <Switch
-          accessibilityLabel="Path completely closed"
+          accessibilityLabel={t("fields.closedA11y")}
           value={pathClosed}
           onValueChange={setPathClosed}
         />
       </View>
-      <Text style={styles.label}>Measured clear width (meters, optional)</Text>
+      <Text style={styles.label}>{t("fields.width")}</Text>
       <TextInput
-        accessibilityLabel="Measured clear width"
+        accessibilityLabel={t("fields.widthA11y")}
         value={clearWidth}
         onChangeText={setClearWidth}
         keyboardType="decimal-pad"
-        placeholder="Leave blank if not measured"
+        placeholder={t("fields.widthPlaceholder")}
         style={styles.input}
       />
-      <Text style={styles.body}>
-        Each traveler’s preferences determine whether to avoid this barrier.
-      </Text>
+      <Text style={styles.body}>{t("fields.preferences")}</Text>
       <TextInput
-        accessibilityLabel="Optional hazard description"
-        placeholder="Optional description"
+        accessibilityLabel={t("fields.descriptionA11y")}
+        placeholder={t("fields.descriptionPlaceholder")}
         value={description}
         onChangeText={(text) => {
           setDescription(text);
@@ -83,12 +82,12 @@ export default function ReportFields({ draft }) {
         style={[styles.input, { height: 90 }]}
         multiline
       />
-      <Text style={styles.label}>Temporary? Set expiry</Text>
+      <Text style={styles.label}>{t("fields.expiry")}</Text>
       <View style={styles.row}>
-        {REPORT_EXPIRY_OPTIONS.map(({ hours, label }) => (
+        {REPORT_EXPIRY_OPTIONS.map(({ hours, key }) => (
           <Button
-            key={label}
-            label={label}
+            key={key}
+            label={t(key)}
             selected={expiry === hours}
             onPress={() => setExpiry(hours)}
           />

@@ -8,6 +8,7 @@ import ReportFields from "../components/ReportFields";
 import ReportList from "../components/ReportList";
 import { MAX_CLEAR_WIDTH_M, UMD_CENTER } from "../constants";
 import useTheme from "../hooks/useTheme";
+import { t } from "../lib/i18n";
 
 const PHOTO_PART = (uri) => ({ uri, name: "barrier.jpg", type: "image/jpeg" });
 
@@ -42,7 +43,7 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
   async function takePhoto() {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Camera permission needed", "Allow camera access to attach a hazard photo.");
+      Alert.alert(t("report.cameraTitle"), t("report.cameraBody"));
       return;
     }
     const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
@@ -67,7 +68,7 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
         setSeverity(result.severity);
       }
     } catch (error) {
-      Alert.alert("Photo assessment unavailable", error.message);
+      Alert.alert(t("report.aiErrorTitle"), error.message);
     } finally {
       setAssessing(false);
     }
@@ -76,13 +77,13 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
   async function submit() {
     const point = reportLocation || here;
     if (!point) {
-      Alert.alert("Choose report location", "Tap the map to mark the actual barrier.");
+      Alert.alert(t("report.chooseLocationTitle"), t("report.chooseLocationBody"));
       return;
     }
     if (invalidWidth(clearWidth)) {
       Alert.alert(
-        "Invalid width",
-        `Enter a measured width between 0 and ${MAX_CLEAR_WIDTH_M} meters, or leave it blank.`,
+        t("report.invalidWidthTitle"),
+        t("report.invalidWidthBody", { max: MAX_CLEAR_WIDTH_M }),
       );
       return;
     }
@@ -109,12 +110,9 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
       setDescription("");
       backend.setHazards([...backend.hazards.filter((h) => h.id !== submitted.id), submitted]);
       await onReportsChanged();
-      Alert.alert(
-        "Report submitted",
-        "Your community report will be considered against each traveler’s capabilities.",
-      );
+      Alert.alert(t("report.submittedTitle"), t("report.submittedBody"));
     } catch (error) {
-      Alert.alert("Could not send report", error.message);
+      Alert.alert(t("report.sendError"), error.message);
     }
   }
 
@@ -124,29 +122,26 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
       backend.setHazards(backend.hazards.filter((h) => h.id !== hazard.id));
       await onReportsChanged();
     } catch (error) {
-      Alert.alert("Could not delete report", error.message);
+      Alert.alert(t("report.deleteError"), error.message);
     }
   }
 
   const marker = reportLocation || here;
   return (
     <>
-      <Text style={styles.title}>Report a barrier</Text>
-      <Text style={styles.body}>
-        Tap the map to mark the actual barrier. Your phone position may not be the barrier’s
-        position.
-      </Text>
+      <Text style={styles.title}>{t("report.title")}</Text>
+      <Text style={styles.body}>{t("report.tapMap")}</Text>
       <MapView
         style={styles.reportMap}
         userInterfaceStyle={dark ? "dark" : "light"}
         initialRegion={{ ...(here || UMD_CENTER), latitudeDelta: 0.008, longitudeDelta: 0.008 }}
         onPress={(event) => setReportLocation(event.nativeEvent.coordinate)}
       >
-        {marker && <Marker coordinate={marker} title="Reported barrier" />}
+        {marker && <Marker coordinate={marker} title={t("report.markerTitle")} />}
       </MapView>
 
       <Button
-        label={photo ? "Retake photo" : "Take a photo"}
+        label={photo ? t("report.retakePhoto") : t("report.takePhoto")}
         icon="camera-outline"
         onPress={takePhoto}
         style={styles.fullButton}
@@ -156,38 +151,36 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
           <Image
             source={{ uri: photo }}
             style={styles.preview}
-            accessibilityLabel="Photo attached to this hazard report"
+            accessibilityLabel={t("report.photoA11y")}
           />
-          <Text style={styles.body}>
-            Optional: send this photo to OpenAI to suggest a barrier type. Review the result before
-            submitting. AI does not measure passability or certify safety.
-          </Text>
+          <Text style={styles.body}>{t("report.aiHint")}</Text>
           <Button
-            label={assessing ? "Assessing photo…" : "Assess photo with AI"}
+            label={assessing ? t("report.assessing") : t("report.assess")}
             disabled={assessing || !backend.photoAiAvailable}
             onPress={assessPhoto}
           />
           {!backend.photoAiAvailable && (
-            <Text style={styles.body}>
-              Photo assessment is unavailable. You can still report the barrier manually.
-            </Text>
+            <Text style={styles.body}>{t("report.aiUnavailable")}</Text>
           )}
         </>
       )}
       {assessment && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>AI suggestion · unverified</Text>
+          <Text style={styles.cardTitle}>{t("report.aiTitle")}</Text>
           <Text style={styles.body}>{assessment.evidence}</Text>
           <Text style={styles.body}>
-            Confidence: {assessment.confidence}. {assessment.uncertainties.join(" ")}
+            {t("report.aiConfidence", {
+              confidence: assessment.confidence,
+              uncertainties: assessment.uncertainties.join(" "),
+            })}
           </Text>
-          <Text style={styles.body}>Correct the type and severity below before sending.</Text>
+          <Text style={styles.body}>{t("report.aiCorrect")}</Text>
         </View>
       )}
 
       <ReportFields draft={draft} />
       <Button
-        label="Send hazard report"
+        label={t("report.send")}
         icon="send"
         selected
         disabled={assessing}
@@ -195,7 +188,7 @@ export default function ReportScreen({ backend, location, draft, onReportsChange
         style={styles.fullButton}
       />
 
-      <Text style={styles.label}>Community reports</Text>
+      <Text style={styles.label}>{t("report.community")}</Text>
       <ReportList hazards={backend.hazards} onDelete={deleteReport} />
     </>
   );
