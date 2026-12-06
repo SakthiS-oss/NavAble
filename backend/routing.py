@@ -100,7 +100,7 @@ def _reports(entries,reports):
         assigned.setdefault(entry[3],[]).append(report)
     return assigned,unassigned
 
-def plan(graph,start,end,profile,reports=None,grade_data=None):
+def plan(graph,start,end,profile,reports=None,grade_data=None,avoid_report_ids=None):
     profile=profile_with_capabilities(profile,profile.get('capabilities'))
     entries=geometry(graph)
     if not entries:raise ValueError('Walking map is empty')
@@ -108,6 +108,7 @@ def plan(graph,start,end,profile,reports=None,grade_data=None):
     if max(sgap,tgap)>80:
         raise ValueError('Starting location or destination is outside the supported UMD College Park walking map, or more than 80 m from a mapped path. Choose a point on a mapped campus path.')
     reports=[h for h in (reports or []) if _active(h) and h.get('source')!='seed']
+    avoid_report_ids={str(ident) for ident in (avoid_report_ids or [])}
     reports_by_edge,unassigned=_reports(entries,reports)
     grade_records,provenance=grades() if grade_data is None else (grade_data,{'status':'test_fixture'})
     # Split the closest real path at both endpoints instead of jumping to a distant intersection.
@@ -131,11 +132,13 @@ def plan(graph,start,end,profile,reports=None,grade_data=None):
                 length=max(0,right-left)
                 # A projection exactly at an intersection is a node connection, not traversal of this path.
                 if length < 1e-6: penalty,reasons,unknown=0,[],[]
+                force_avoid=length>=1e-6 and any(str(h.get('id')) in avoid_report_ids for h in attached)
                 attrs={'length':length,'cost':length+penalty,'points':shape,'data':data,'reports':attached if length >= 1e-6 else [],
                        'unknown':unknown,'edge_id':ident,'grade':grade,'reverse':reverse}
                 if not walking.has_edge(x,y) or length<walking[x][y]['length']:walking.add_edge(x,y,**attrs)
-                if reasons:
+                if reasons or force_avoid:
                     categories=['Estimated '+r.split()[1]+' grade exceeds your limit' if r.startswith('Estimated ') else r for r in reasons]
+                    if force_avoid:categories.append('Reported issue excluded for this alternative')
                     excluded.update(categories);continue
                 if not H.has_edge(x,y) or attrs['cost']<H[x][y]['cost']:H.add_edge(x,y,**attrs)
     def extract(network,weight):

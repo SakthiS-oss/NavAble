@@ -1,1 +1,56 @@
-[]
+[
+  {
+    "id": "h_eb8da19fab",
+    "lat": 38.98151739519332,
+    "lon": -76.94157485452027,
+    "hazard_type": "stairs",
+    "severity": 3,
+    "wheelchair_passable": false,
+    "description": "Yo theres a hole here\n",
+    "photo": null,
+    "measured_slope_pct": null,
+    "source": "app",
+    "reported_at": "2026-12-05T23:47:43+00:00",
+    "expires_at": "2026-12-06T00:47:43+00:00",
+    "assessment": null,
+    "clear_width_m": null,
+    "path_closed": false,
+    "verification": "community_report"
+  },
+  {
+    "id": "h_14e339fd01",
+    "lat": 38.98151739519332,
+    "lon": -76.94157485452027,
+    "hazard_type": "stairs",
+    "severity": 3,
+    "wheelchair_passable": false,
+    "description": "Yo theres a hole here\n",
+    "photo": null,
+    "measured_slope_pct": null,
+    "source": "app",
+    "reported_at": "2026-12-05T23:47:44+00:00",
+    "expires_at": "2026-12-06T00:47:44+00:00",
+    "assessment": null,
+    "clear_width_m": null,
+    "path_closed": false,
+    "verification": "community_report"
+  },
+  {
+    "id": "h_56142523ab",
+    "lat": 38.9815111042831,
+    "lon": -76.94157944368487,
+    "hazard_type": "steep_slope",
+    "severity": 3,
+    "wheelchair_passable": false,
+    "description": "there’s smth wrong here\n",
+    "photo": null,
+    "measured_slope_pct": null,
+    "source": "app",
+    "reported_at": "2026-12-06T00:43:12+00:00",
+    "expires_at": null,
+    "assessment": null,
+    "clear_width_m": null,
+    "path_closed": false,
+    "verification": "community_report"
+  }
+]

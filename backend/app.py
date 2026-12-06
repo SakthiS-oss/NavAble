@@ -157,11 +157,27 @@ def personalized_route(body:PersonalizedRoute):
         if body.multipliers is not None:base=custom_profile(body.multipliers,base['speed'])
         profile=profile_with_capabilities(base,body.capabilities)
         reports=read_json(HAZARDS,[])
-        result=plan_personalized_route(load_graph(),resolve(body.start),resolve(body.end),profile,reports)
+        graph=load_graph(); start=resolve(body.start); end=resolve(body.end)
+        result=plan_personalized_route(graph,start,end,profile,reports)
+        issue_ids={str(h.get('id')) for route in (result['walking'],result['profile_route']) for h in route['hazards'] if h.get('id')}
+        result['hazard_avoiding_route']=None
+        result['hazard_avoiding_message']=''
+        if issue_ids:
+            alternate=plan_personalized_route(graph,start,end,profile,reports,avoid_report_ids=issue_ids)['profile_route']
+            if not alternate['blocked'] and alternate['points']==result['profile_route']['points']:
+                result['hazard_avoiding_message']='Your mobility route already avoids the reported issue.'
+            else:
+                result['hazard_avoiding_route']=alternate
+                result['hazard_avoiding_message']=('No alternate route avoiding the reported issue matches your selected restrictions.'
+                    if alternate['blocked'] else 'This alternate avoids the reported issue on the other displayed routes; other conditions may be unassessed.')
         if body.compact:
             # The phone needs navigation geometry and warnings, not per-edge diagnostics.
             for name in ('walking','profile_route'):
-                result[name]={k:v for k,v in result[name].items() if k not in ('terrain_profile','steps','hazards')}
+                # Keep route-matched community reports so the phone can warn
+                # travelers about issues on their selected path.
+                result[name]={k:v for k,v in result[name].items() if k not in ('terrain_profile','steps')}
+            if result['hazard_avoiding_route'] is not None:
+                result['hazard_avoiding_route']={k:v for k,v in result['hazard_avoiding_route'].items() if k not in ('terrain_profile',)}
             result.pop('grade_source',None)
             result.pop('excluded_reasons',None)
         return result
@@ -201,9 +217,15 @@ def report(lat:float=Form(...),lon:float=Form(...),hazard_type:str=Form(...),sev
 @app.delete("/hazards/{hazard_id}")
 def delete_hazard(hazard_id:str):
     with _REPORT_LOCK:
-        items=read_json(HAZARDS,[]); filtered=[h for h in items if h.get("id")!=hazard_id]
+        items=read_json(HAZARDS,[]); deleted=next((h for h in items if h.get("id")==hazard_id),None); filtered=[h for h in items if h.get("id")!=hazard_id]
         if len(filtered)==len(items):raise HTTPException(404,detail="Hazard not found")
         write_hazards(filtered)
+        photo=deleted.get("photo") if deleted else None
+        if photo:
+            photo_root=(DATA/"photos").resolve(); photo_path=(DATA/photo).resolve()
+            if photo_path.parent==photo_root and photo_path.is_file():
+                try:photo_path.unlink()
+                except OSError as error:logging.getLogger("uvicorn.error").warning("Could not remove deleted report photo: %s",error)
     return {"deleted":hazard_id}
 @app.post("/admin/reset")
 def reset():

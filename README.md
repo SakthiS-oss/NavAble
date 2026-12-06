@@ -56,7 +56,7 @@ flowchart LR
 1. Choose any mapped campus start and destination, using search, GPS, or presets.
 2. In Settings, describe your condition and mobility needs in one text box, then save. The description and interpreted preferences are stored on the phone and reused after reopening the app. Edit and save again whenever your needs change; unsaved text does not affect routing. A short interpretation summary explains what was recognized.
 3. The phone sends `POST /route/personalized`. `backend/routing.py` splits the nearest path at each endpoint and searches a directed NetworkX graph with personal restrictions and current reports. Hard restrictions exclude paths; preferences add costs.
-4. Start navigation to open a full-screen map with directions and estimated remaining distance/time, plus recenter, mute, and end-trip controls. The phone polls reports every five seconds and recalculates a displayed route when they change. During navigation it uses the latest location. If no route satisfies constraints, navigation stops.
+4. Compare the standard walking route, the route matching the saved mobility profile, and—when a report intersects either path—an alternate that avoids those reported path segments while retaining the same mobility restrictions. Select the mobility route or the alternate before starting. The map draws standard walking in dashed red, mobility in green, and the issue-avoiding alternate in blue. Traveler warnings use generic hazard-type wording (for example, “Possible issue with a staircase; it might be best to avoid this route”) and never repeat the reporter’s free-text description. Reports remain unverified. During navigation the phone polls reports every five seconds, recalculates when they change, and uses speech/haptics to announce a newly relevant report. Reports do not reach users through push notifications when NavAble is closed. If no route satisfies the selected restrictions, turn-by-turn guidance stops, but the standard walking path remains visible as a clearly labeled reference.
 
 Every origin uses live routing. Saved route previews are no longer consumed by the phone. Terrain estimates are loaded from `data/path_grades.json`; they are not verified sidewalk grades. Unassessed properties are shown explicitly, and excluding all unassessed paths may produce no route. See [data sources and limitations](DATA_SOURCES.md).
 
@@ -178,6 +178,7 @@ For `/route`, `start` and `end` may be exact saved place names or `latitude,long
 
 - `data/places.json` is the source of truth for named places. Keep each record’s `name`, `lat`, and `lon` fields.
 - `data/hazards.json` stores reports submitted to this local backend. `data/hazards_seed.json` is restored by Reset demo data. Photos are written beneath `data/photos/`.
+- The Report tab lists active community reports and offers a confirmation-protected delete action. Deletion removes a report for everyone using this backend; the prototype does not have user accounts or report ownership.
 - `data/umd_walk.graphml` is the campus graph used for routing. It is based on OpenStreetMap data.
 - `mobile/precomputed_routes.json` is a legacy demo asset, no longer loaded by the phone. Its generator remains for legacy experiments:
 
