@@ -15,7 +15,8 @@ import rasterio
 from pyproj import Transformer
 from shapely.geometry import LineString
 
-from backend.graph import GRAPH_FILE, ROOT, _edge_points, load_graph
+from backend.config import GRAPH_FILE, ROOT
+from backend.graph import edge_points, load_graph
 
 SOURCE = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MD_Central_Processing_D24/TIFF/USGS_1M_18_x33y432_MD_Central_Processing_D24.tif"
 
@@ -34,7 +35,7 @@ def build(path):
             ):
                 edges[ident] = None
                 continue
-            points = _edge_points(graph, u, v, data)
+            points = edge_points(graph, u, v, data)
             line = LineString([transform.transform(lon, lat) for lat, lon in points])
             if line.length < 5:
                 edges[ident] = None
@@ -48,11 +49,7 @@ def build(path):
             z = np.array([float(value[0]) for value in elevations])
             # A ~10 m baseline reduces noise without hiding the entire path profile.
             stride = min(2, len(z) - 1)
-            grades = (
-                100
-                * (z[stride:] - z[:-stride])
-                / (distances[stride:] - distances[:-stride])
-            )
+            grades = 100 * (z[stride:] - z[:-stride]) / (distances[stride:] - distances[:-stride])
             edges[ident] = {
                 "max_uphill_pct": round(max(0, float(max(grades))), 2),
                 "max_downhill_pct": round(max(0, float(-min(grades))), 2),

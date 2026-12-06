@@ -63,9 +63,7 @@ def search_places(query):
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 continue
             address = ", ".join(
-                str(props[k])
-                for k in ("housenumber", "street", "city", "state")
-                if props.get(k)
+                str(props[k]) for k in ("housenumber", "street", "city", "state") if props.get(k)
             )
             ident = f"{props.get('osm_type', '')}{props.get('osm_id', '')}:{lat},{lon}"
             if ident in seen:

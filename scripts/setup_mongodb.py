@@ -11,17 +11,13 @@ from pymongo.errors import PyMongoError
 
 
 def main():
-    uri = getpass(
-        "Paste MongoDB connection string, with your new password (hidden): "
-    ).strip()
+    uri = getpass("Paste MongoDB connection string, with your new password (hidden): ").strip()
     if not uri.startswith(("mongodb://", "mongodb+srv://")) or "<" in uri or ">" in uri:
         sys.exit(
             "Enter the complete MongoDB URI and replace its password placeholder. Nothing saved."
         )
     try:
-        with MongoClient(
-            uri, serverSelectionTimeoutMS=10000, connectTimeoutMS=10000
-        ) as client:
+        with MongoClient(uri, serverSelectionTimeoutMS=10000, connectTimeoutMS=10000) as client:
             client.admin.command("ping")
     except (PyMongoError, ValueError):
         sys.exit(
@@ -33,9 +29,7 @@ def main():
     path.chmod(0o600)
     set_key(str(path), "MONGODB_URI", uri)
     set_key(str(path), "MONGODB_DATABASE", "navable")
-    print(
-        "MongoDB connection verified and saved locally. Existing OpenAI settings preserved."
-    )
+    print("MongoDB connection verified and saved locally. Existing OpenAI settings preserved.")
     print("Next: .venv/bin/python scripts/import_campus_places.py")
 
 

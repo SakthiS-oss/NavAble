@@ -42,9 +42,7 @@ class _Adjacency(Mapping):
     def __getitem__(self, node):
         if node not in self.base and node not in self.extra:
             raise KeyError(node)
-        return _Neighbors(
-            self.base.get(node, {}), self.extra.get(node, {}), self.excluded
-        )
+        return _Neighbors(self.base.get(node, {}), self.extra.get(node, {}), self.excluded)
 
     def __iter__(self):
         return iter(ChainMap(self.base, self.extra))

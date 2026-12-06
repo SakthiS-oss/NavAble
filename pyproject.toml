@@ -1,10 +1,42 @@
+[project]
+name = "navable"
+version = "1.0.0"
+description = "Accessible campus routing for the University of Maryland"
+requires-python = ">=3.12"
+
 [tool.ruff]
+line-length = 100
 target-version = "py312"
+extend-exclude = [".venv", "mobile", "cache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
+ignore = [
+    "E501",    # Long user-facing messages are kept on one line; the formatter wraps code.
+    "RUF001",  # Typographic punctuation in user-facing text is intentional.
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Scripts put the repository root on sys.path before importing the backend.
+"scripts/*" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "plugin"]
 
 [tool.ruff.lint.flake8-bugbear]
-# FastAPI intentionally creates declarative parameter markers in defaults.
-extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Query", "fastapi.Depends", "fastapi.Header"]
+# FastAPI parameter markers are declared in defaults by design.
+extend-immutable-calls = [
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Query",
+    "fastapi.Depends",
+    "fastapi.Header",
+]
+
+[tool.ruff.format]
+line-ending = "lf"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "-q"

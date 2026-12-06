@@ -51,15 +51,13 @@ class SpatialIndex:
         distance, index = self.node_tree.query(point)
         ties = self.node_tree.query_ball_point(point, float(distance) + 1e-14)
         if len(ties) > 1:
-            index = min(
-                ties, key=lambda i: (np.linalg.norm(self.node_tree.data[i] - point), i)
-            )
+            index = min(ties, key=lambda i: (np.linalg.norm(self.node_tree.data[i] - point), i))
         return self.nodes[int(index)]
 
 
 @lru_cache(maxsize=4)
 def spatial_index(graph):
-    from backend.graph import _edge_points
+    from backend.graph import edge_points
 
     entries = []
     wgs_points = {}
@@ -77,25 +75,18 @@ def spatial_index(graph):
         if raw is not None and isinstance(reversed_way, bool):
             first = raw.coords[0]
             aligned = (
-                abs(first[0] - graph.nodes[u]["x"])
-                + abs(first[1] - graph.nodes[u]["y"])
-                < 1e-7
+                abs(first[0] - graph.nodes[u]["x"]) + abs(first[1] - graph.nodes[u]["y"]) < 1e-7
             )
             data["_incline_sign"] = (-1 if reversed_way else 1) * (1 if aligned else -1)
-        points = _edge_points(graph, u, v, data)
+        points = edge_points(graph, u, v, data)
         line = LineString([TO_METERS.transform(lon, lat) for lat, lon in points])
         if line.length:
             ident = f"{u}:{v}:{key}"
             entries.append((u, v, key, ident, data, line))
             lons, lats = TO_WGS.transform(*line.xy)
-            wgs_points[ident] = [
-                [lat, lon] for lon, lat in zip(lons, lats, strict=True)
-            ]
+            wgs_points[ident] = [[lat, lon] for lon, lat in zip(lons, lats, strict=True)]
     nodes = list(graph.nodes)
-    positions = [
-        unit_point(float(graph.nodes[n]["y"]), float(graph.nodes[n]["x"]))
-        for n in nodes
-    ]
+    positions = [unit_point(float(graph.nodes[n]["y"]), float(graph.nodes[n]["x"])) for n in nodes]
     return SpatialIndex(
         entries,
         STRtree([e[5] for e in entries]),

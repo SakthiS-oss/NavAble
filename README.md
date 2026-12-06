@@ -22,15 +22,24 @@ NavAble’s intended differentiator is the **live, user-specific campus walking 
 ```text
 NavAble/
 ├── backend/
-│   ├── app.py                 FastAPI endpoints, report persistence, startup, health checks
+│   ├── app.py                 ASGI entry point (`uvicorn backend.app:app`)
+│   ├── api.py                 FastAPI routes, request validation, response models in use
+│   ├── models.py              Pydantic response models (Hazard, Step, RouteResult, CompareResponse…)
+│   ├── config.py              Paths and tuning constants (snap radii, speeds, cache sizes)
+│   ├── storage.py             Hazard/place JSON files, atomic writes, report expiry
+│   ├── graph.py               Load the OSM walking graph and snap reports to its edges
+│   ├── routing.py             Personalized planner: edge costs, endpoint splits, alternatives
+│   ├── guidance.py            Turn-by-turn steps built from a planned path
+│   ├── reference_routing.py   Simple length-plus-penalty router kept as a test baseline
+│   ├── geo.py                 Distance, bearing and projection helpers
+│   ├── spatial.py, overlay.py Spatial indexes and request-local graph overlays
+│   ├── alternatives.py        Bounded search for diverse alternative routes
 │   ├── campus_places.py       Indexed MongoDB place catalog and JSON snapshot fallback
 │   ├── capabilities.py        User-reviewed mobility constraints; local/OpenAI interpretation
-│   ├── graph.py               Load OSM graph, resolve locations, base route helpers
-│   ├── routing.py             Personalized graph search, hazard matching, route steps
 │   ├── profiles.py            Mobility presets and typed-needs matching
 │   ├── search.py              Place search and Photon fallback
 │   ├── photo_assessment.py    Optional OpenAI image suggestion for a reported barrier
-│   └── voice.py               Voice/MCP request helpers
+│   └── voice.py               Speech transcription through the backend
 ├── data/
 │   ├── campus_places.json    Imported OSM campus-area directory snapshot
 │   ├── places.json           Small saved-place list used by legacy/basic endpoints
@@ -40,19 +49,17 @@ NavAble/
 │   ├── umd_walk.graphml      OSM campus walking network
 │   └── photos/               Uploaded report photos
 ├── mobile/
-│   ├── App.js                Expo screens, route comparison, reports, navigation state
-│   ├── PlaceSearch.js        Campus directory and remote place search UI
-│   ├── placeResults.js       Search result normalization and de-duplication
-│   ├── CapabilitiesEditor.js Mobility restriction controls and defaults
-│   ├── api.js, config.js     HTTP client, request handling, backend address
-│   ├── guidance.js           Turn-by-turn guidance from route steps and GPS
-│   ├── location.js           Device location acquisition and cancellation
-│   ├── trip.js               Remaining trip distance/time calculations
-│   ├── VoiceAssistant.js     Speech command interaction
-│   ├── voiceLanguage.js      Spoken instruction translation/labels
+│   ├── App.js                Tabs and composition; state lives in hooks/
+│   ├── screens/              NavigateScreen, ReportScreen, SlopeScreen, SettingsScreen
+│   ├── components/           Button, RouteMap, MapPanel, RouteCard, StepList, PlaceSearch, …
+│   ├── hooks/                useApi, useLocation, useProfile, useRoutePlanner, useNavigation
+│   ├── lib/                  Import-free helpers tested with Node (guidance, trip, api, …)
+│   ├── theme.js              Colors and shared styles
+│   ├── constants.js          Labels (hazards, profiles) and navigation tuning values
+│   ├── config.js             Backend URL from EXPO_PUBLIC_API_URL
+│   ├── app.config.js         Expo identity, permissions, and the backend URL
+│   ├── .env.example          Template for mobile/.env.local
 │   ├── precomputed_routes.json  Legacy previews; live phone routing does not load them
-│   ├── package-lock.json     Locked Expo/React Native dependency tree
-│   ├── app.json              Expo identity and device permissions
 │   └── package.json          Expo and React Native dependencies/commands
 ├── plugin/
 │   └── mcp_server.py         MCP campus lookup, route recommendation, report tools
@@ -69,7 +76,9 @@ NavAble/
 ├── tests/                    Python backend and Node mobile helper tests
 ├── .gitignore                Local secrets, environments, caches, and build output
 ├── DATA_SOURCES.md           Data provenance, licenses, and known gaps
-├── requirements.txt          Backend Python dependencies
+├── requirements.txt          Backend Python dependencies (pinned)
+├── requirements-dev.txt      Test and lint tools
+├── pyproject.toml            Ruff and pytest configuration
 └── README.md
 ```
 
@@ -102,15 +111,19 @@ Every origin uses live routing. Saved route previews are no longer consumed by t
 
 | If you want to change… | Start here | Also check |
 |---|---|---|
-| Phone screens, map lines, loading/error states, navigation cues | `mobile/App.js` | `mobile/app.json`, `mobile/config.js` |
-| Backend routes or request/response fields | `backend/app.py` | `mobile/App.js`, `web/index.html`, `plugin/mcp_server.py` |
-| Path search, hazard snapping, route costs, route steps | `backend/routing.py` | `backend/graph.py`, `backend/profiles.py` |
+| Phone screens and layout | `mobile/screens/` | `mobile/components/`, `mobile/theme.js` |
+| Navigation cues, GPS tracking, rerouting | `mobile/hooks/useNavigation.js` | `mobile/lib/guidance.js`, `mobile/constants.js` |
+| Route requests and report polling on the phone | `mobile/hooks/useRoutePlanner.js` | `mobile/hooks/useApi.js` |
+| Backend routes or request/response fields | `backend/api.py` | `backend/models.py`, `mobile/`, `web/index.html`, `plugin/mcp_server.py` |
+| Path search and route costs | `backend/routing.py` | `backend/config.py`, `backend/profiles.py` |
+| Turn-by-turn step wording | `backend/guidance.py` | `mobile/lib/guidance.js`, `mobile/lib/voiceLanguage.js` |
+| Hazard snapping and graph loading | `backend/graph.py` | `backend/spatial.py` |
 | Preset accessibility behavior or typed-needs matching | `backend/profiles.py` | Mobile profile labels and route cache |
 | Campus place catalog and search | `backend/campus_places.py`, `backend/search.py` | `mobile/PlaceSearch.js`, `scripts/import_campus_places.py` |
-| Add a hazard type | `backend/profiles.py` | `mobile/App.js`, report form, dashboard, and route cache |
+| Add a hazard type | `backend/profiles.py` | `mobile/constants.js`, dashboard, and route cache |
 | Dashboard layout or map behavior | `web/index.html` | Backend endpoint contract |
 | MCP tools for AI clients | `plugin/mcp_server.py` | Backend API |
-| GPS acquisition and phone location errors | `mobile/location.js` | `mobile/App.js`, `mobile/api.js` |
+| GPS acquisition and phone location errors | `mobile/lib/location.js` | `mobile/hooks/useLocation.js` |
 | Campus data provenance and limits | `DATA_SOURCES.md` | `data/campus_places.json`, `data/umd_walk.graphml` |
 | Seed/demo reports | `data/hazards_seed.json` | Reset endpoint/button |
 
@@ -149,7 +162,7 @@ API documentation is available at [http://localhost:8000/docs](http://localhost:
 
 ### 2. Run the phone app
 
-Edit `mobile/config.js` and set `API_BASE_URL` to the computer’s LAN IPv4 address, for example `http://192.168.1.25:8000`. Do not use `localhost` from a phone: it means the phone itself. The current value in that file is machine-specific and may need updating.
+Copy `mobile/.env.example` to `mobile/.env.local` and set `EXPO_PUBLIC_API_URL` to the computer’s LAN IPv4 address, for example `http://192.168.1.25:8000` (find it with `ipconfig` in PowerShell, under your Wi-Fi adapter). Do not use `localhost` from a phone: it means the phone itself. `.env.local` is ignored by Git, so each teammate keeps their own address. Restart Expo after changing it.
 
 In a second PowerShell window:
 
@@ -159,7 +172,7 @@ npm install
 npx expo start --tunnel
 ```
 
-Scan the QR code with Expo Go. After frontend code changes, press `r` in the Expo terminal or reload the project in Expo Go. Expo’s tunnel carries the JavaScript bundle; it does **not** automatically tunnel the backend. The phone must be able to reach `API_BASE_URL` as well. On the same Wi-Fi, allow Python/Uvicorn through Windows Firewall on a private network. On different networks, expose the backend through an HTTPS tunnel and set that URL in `mobile/config.js`.
+Scan the QR code with Expo Go. After frontend code changes, press `r` in the Expo terminal or reload the project in Expo Go. Expo’s tunnel carries the JavaScript bundle; it does **not** automatically tunnel the backend. The phone must be able to reach `EXPO_PUBLIC_API_URL` as well. On the same Wi-Fi, allow Python/Uvicorn through Windows Firewall on a private network. On different networks, expose the backend through an HTTPS tunnel (for example ngrok) and put that URL in `mobile/.env.local`.
 
 ### 3. Run the dashboard (optional)
 
@@ -243,14 +256,18 @@ For `/route`, `start` and `end` may be exact saved place names or `latitude,long
 
 ## Working with Codex or another contributor
 
-There is no `AGENTS.md` in the repository yet, so this README is the shared project guide. Before changing code, check `git status` and read the file for the component being changed. Preserve local report data and API secrets. If an API response changes, update every client listed in the change table. Rebuild the route preview asset only when the graph, saved campus places, or preset profiles change.
+This README is the shared project guide. Before changing code, check `git status` and read the file for the component being changed. Preserve local report data and API secrets. If an API response changes, update every client listed in the change table. Rebuild the route preview asset only when the graph, saved campus places, or preset profiles change.
 
 Run the routing, report/photo, search, and GPS tests from the repository root:
 
 ```powershell
-python -m unittest discover -s tests -v
-node --test tests/*.test.mjs
+python -m pip install -r requirements-dev.txt
+python -m pytest                 # backend tests (offline)
+ruff format --check .            # Python formatting (line length 100)
+ruff check .                     # Python lint
 cd mobile
+npm test                         # phone helper tests with Node
+npx prettier --check .           # phone formatting
 npx expo export --platform ios --output-dir "$env:TEMP\navable-ios-check"
 ```
 
@@ -276,7 +293,7 @@ After backend changes, restart Uvicorn (or start it with `--reload` during devel
 
 ### Per-computer phone backend address
 
-Create `mobile/.env.local` with `EXPO_PUBLIC_API_URL=http://YOUR_MAC_WIFI_IP:8000` to override the shared address in `mobile/config.js`. This local file is ignored by Git, so teammates can use different computers. On macOS, find the address with `ipconfig getifaddr en0`. Restart Expo after changing the override and reload Expo Go. This public variable contains only the backend URL; API secrets stay in the root `.env` on the backend.
+Create `mobile/.env.local` with `EXPO_PUBLIC_API_URL=http://YOUR_WIFI_IP:8000` (see `mobile/.env.example`). This local file is ignored by Git, so teammates can use different computers. On macOS, find the address with `ipconfig getifaddr en0`; on Windows, use `ipconfig`. Restart Expo after changing the override and reload Expo Go. This public variable contains only the backend URL; API secrets stay in the root `.env` on the backend.
 
 ### Campus directory in MongoDB
 

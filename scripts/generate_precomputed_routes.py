@@ -9,29 +9,28 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from backend.graph import compare, load_graph, refresh_hazards, warm_profile_routes
+from backend.graph import load_graph
 from backend.profiles import PROFILE_SETTINGS
+from backend.routing import plan
 
 
 def main() -> None:
     places = json.loads((ROOT / "data" / "places.json").read_text(encoding="utf-8"))
     graph = load_graph()
 
-    # The file is a static preview only. Do not bake reports into the app bundle.
-    refresh_hazards([])
-    warm_profile_routes(places, PROFILE_SETTINGS, [])
-
+    # The file is a static preview only, so community reports are left out.
     routes = {}
     for start in places:
         for end in places:
             for profile_name, profile in PROFILE_SETTINGS.items():
-                result = compare(
+                result = plan(
                     graph,
                     (float(start["lat"]), float(start["lon"])),
                     (float(end["lat"]), float(end["lon"])),
                     profile,
+                    reports=[],
+                    max_alternatives=3,
                 )
-                result["hazards"] = []
                 key = json.dumps(
                     [start["name"], end["name"], profile_name],
                     separators=(",", ":"),

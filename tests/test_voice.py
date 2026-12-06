@@ -27,17 +27,15 @@ class VoiceTests(unittest.TestCase):
         ):
             response = client.return_value.__enter__.return_value.post.return_value
             response.json.return_value = {"text": "मैं व्हीलचेयर का उपयोग करता हूँ"}
-            self.assertEqual(
-                transcribe(io.BytesIO(b"audio"))["text"], "मैं व्हीलचेयर का उपयोग करता हूँ"
-            )
+            self.assertEqual(transcribe(io.BytesIO(b"audio"))["text"], "मैं व्हीलचेयर का उपयोग करता हूँ")
 
     def test_provider_failure_does_not_fabricate_speech(self):
         with (
             patch.dict(os.environ, {"OPENAI_API_KEY": "placeholder"}),
             patch("backend.voice.httpx.Client") as client,
         ):
-            client.return_value.__enter__.return_value.post.side_effect = (
-                httpx.ConnectError("failure")
+            client.return_value.__enter__.return_value.post.side_effect = httpx.ConnectError(
+                "failure"
             )
             with self.assertRaises(VoiceUnavailable):
                 transcribe(io.BytesIO(b"audio"))

@@ -4,8 +4,8 @@ import pytest
 from shapely.geometry import LineString
 
 from backend import routing
-from backend.graph import edge_cost, route
 from backend.profiles import report_confidences, routing_cost, segment_speed
+from backend.reference_routing import edge_cost, route, route_path
 from tests.test_personalized_routing import A, B, campus_graph, profile
 
 NOW = datetime(2026, 12, 5, 12, tzinfo=UTC)
@@ -27,17 +27,11 @@ def report(**changes):
 def test_soft_cost_and_half_lives():
     assert routing_cost(3, 4, 0.6) == pytest.approx(288)
     fresh = report_confidences([report()], NOW)[0]
-    aged = report_confidences(
-        [report(reported_at=(NOW - timedelta(days=14)).isoformat())], NOW
-    )[0]
+    aged = report_confidences([report(reported_at=(NOW - timedelta(days=14)).isoformat())], NOW)[0]
     assert fresh["confidence"] == 0.6
     assert aged["confidence"] == 0.3
     stairs = report_confidences(
-        [
-            report(
-                hazard_type="stairs", reported_at=(NOW - timedelta(days=90)).isoformat()
-            )
-        ],
+        [report(hazard_type="stairs", reported_at=(NOW - timedelta(days=90)).isoformat())],
         NOW,
     )[0]
     assert stairs["confidence"] == 0.3
@@ -54,14 +48,8 @@ def test_only_independent_trusted_recent_nearby_reports_corroborate():
         {"lat": A[0] + 0.01},
         {"reported_at": (NOW - timedelta(days=31)).isoformat()},
     ]:
-        assert (
-            report_confidences([first, {**second, **changed}], NOW)[0]["confidence"]
-            == 0.6
-        )
-    assert (
-        report_confidences([report(), report(id="anonymous")], NOW)[0]["confirmations"]
-        == 0
-    )
+        assert report_confidences([first, {**second, **changed}], NOW)[0]["confidence"] == 0.6
+    assert report_confidences([report(), report(id="anonymous")], NOW)[0]["confirmations"] == 0
     assert report_confidences([report(reported_at=None)], NOW)[0]["age_unknown"]
 
 
@@ -69,9 +57,7 @@ def test_hard_exclusions_never_soften_with_low_confidence():
     assert edge_cost(
         {
             "length": 1,
-            "hazards": [
-                report(hazard_type="stairs", confidence=0, wheelchair_passable=True)
-            ],
+            "hazards": [report(hazard_type="stairs", confidence=0, wheelchair_passable=True)],
         },
         {"multipliers": {"stairs": "block"}},
     ) == float("inf")
@@ -91,9 +77,10 @@ def test_hard_exclusions_never_soften_with_low_confidence():
 
 def test_legacy_removes_hard_edges_before_using_reference_fallback():
     g = campus_graph(stairs=True)
-    result = route(g, A, B, {"speed": 1, "multipliers": {"stairs": "block"}}, [])
+    profile = {"speed": 1, "multipliers": {"stairs": "block"}}
+    result = route(g, A, B, profile, [])
     assert not result["blocked"]
-    assert 3 in result["_nodes"]
+    assert 3 in route_path(g, A, B, profile, []).nodes
 
 
 @pytest.mark.parametrize("surface", ["grass", "gravel", "dirt", "sett", "cobblestone"])
@@ -112,9 +99,7 @@ def test_mapped_surfaces_apply_without_community_reports(surface):
 def test_signed_mapped_incline_uses_established_way_orientation():
     g = campus_graph()
     data = g[1][2][0]
-    data.update(
-        incline="8%", reversed=False, geometry=LineString([(A[1], A[0]), (B[1], B[0])])
-    )
+    data.update(incline="8%", reversed=False, geometry=LineString([(A[1], A[0]), (B[1], B[0])]))
     uphill = routing.plan(g, A, B, profile(max_uphill_pct=3), grade_data={})
     downhill = routing.plan(g, B, A, profile(max_uphill_pct=3), grade_data={})
     assert uphill["profile_route"]["length_m"] > 200
@@ -136,9 +121,7 @@ def test_uphill_speed_changes_eta_and_downhill_does_not_increase_base_speed():
 def test_report_confidence_recomputed_across_hourly_cache_boundary(monkeypatch):
     g = campus_graph()
     r = report(reported_at=(NOW - timedelta(days=14)).isoformat())
-    monkeypatch.setattr(
-        routing, "report_confidences", lambda items: report_confidences(items, NOW)
-    )
+    monkeypatch.setattr(routing, "report_confidences", lambda items: report_confidences(items, NOW))
     before = routing.plan(g, A, B, profile(), [r], grade_data={})
     monkeypatch.setattr(
         routing,
@@ -155,10 +138,10 @@ def test_duplicate_observations_do_not_multiply_penalty():
 
     first = report(confidence=0.6)
     duplicate = report(id="two", confidence=0.6)
-    assert soft_hazard_cost(
-        [first, duplicate], {"construction": 4}
-    ) == soft_hazard_cost([first], {"construction": 4})
+    assert soft_hazard_cost([first, duplicate], {"construction": 4}) == soft_hazard_cost(
+        [first], {"construction": 4}
+    )
     separate = {**duplicate, "lat": A[0] + 0.01}
-    assert soft_hazard_cost(
-        [first, separate], {"construction": 4}
-    ) == 2 * soft_hazard_cost([first], {"construction": 4})
+    assert soft_hazard_cost([first, separate], {"construction": 4}) == 2 * soft_hazard_cost(
+        [first], {"construction": 4}
+    )

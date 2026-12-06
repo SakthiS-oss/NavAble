@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import networkx as nx
 
-from backend import graph as legacy
-from backend import routing
+from backend import geo, graph, routing, storage
+from backend import reference_routing as legacy
 from backend.capabilities import Capabilities, profile_with_capabilities
 from backend.profiles import PROFILE_SETTINGS
 from backend.spatial import spatial_index
@@ -34,9 +34,7 @@ def grid():
 
 
 def caps(**kwargs):
-    return profile_with_capabilities(
-        PROFILE_SETTINGS["walking"], Capabilities(**kwargs)
-    )
+    return profile_with_capabilities(PROFILE_SETTINGS["walking"], Capabilities(**kwargs))
 
 
 def reports(g):
@@ -66,14 +64,10 @@ def test_2k_edges_200_reports_under_200ms():
     start, end = endpoints(g)
     spatial_index(g)
     began = time.perf_counter()
-    result = routing.plan(
-        g, start, end, caps(rough_surface="avoid"), hazards, grade_data={}
-    )
+    result = routing.plan(g, start, end, caps(rough_surface="avoid"), hazards, grade_data={})
     cold = time.perf_counter() - began
     began = time.perf_counter()
-    repeated = routing.plan(
-        g, start, end, caps(rough_surface="avoid"), hazards, grade_data={}
-    )
+    repeated = routing.plan(g, start, end, caps(rough_surface="avoid"), hazards, grade_data={})
     warm = time.perf_counter() - began
     print(
         f"route benchmark: {g.number_of_edges()} edges, 200 hazards; first={cold * 1000:.1f} ms, cached={warm * 1000:.1f} ms"
@@ -92,7 +86,7 @@ def test_repeated_requests_only_recompute_endpoint_edges():
     routing.plan(g, start, end, p, hazards, grade_data={})
     with (
         patch.object(routing, "_section", wraps=routing._section) as sections,
-        patch.object(routing, "_snap", wraps=routing._snap) as snap,
+        patch.object(routing, "_nearest_path_edge", wraps=routing._nearest_path_edge) as snap,
     ):
         routing.plan(g, start, end, p, hazards, grade_data={})
     assert sections.call_count <= 4
@@ -159,10 +153,10 @@ def test_parallel_paths_survive_endpoint_splitting_and_cache_isolation():
 
 def test_legacy_weights_receive_index_not_full_hazard_list():
     g = grid()
-    hazards = legacy.snap_hazards(g, reports(g))
+    hazards = graph.snap_hazards(g, reports(g))
     p = caps()
-    with patch.object(legacy, "_weight", wraps=legacy._weight) as weight:
-        legacy._route_graph(g, p, hazards)
+    with patch.object(legacy, "edge_weight", wraps=legacy.edge_weight) as weight:
+        legacy.cost_graph(g, p, hazards)
     assert all(isinstance(call.args[5], dict) for call in weight.call_args_list)
     assert len(weight.call_args_list) == g.number_of_edges()
 
@@ -173,9 +167,9 @@ def test_indexed_nearest_node_and_edge_match_brute_force():
     lat, lon = 38.98624, -76.94327
     expected = min(
         g.nodes,
-        key=lambda n: legacy.haversine(lat, lon, g.nodes[n]["y"], g.nodes[n]["x"]),
+        key=lambda n: geo.haversine(lat, lon, g.nodes[n]["y"], g.nodes[n]["x"]),
     )
-    assert legacy.nearest_node(g, lat, lon) == expected
+    assert graph.nearest_node(g, lat, lon) == expected
     from shapely.geometry import Point
 
     from backend.spatial import TO_METERS
@@ -198,14 +192,10 @@ def test_avoid_report_ids_and_report_movement_invalidate_base():
         "source": "app",
     }
     normal = routing.plan(g, A, B, caps(), [report], grade_data={})
-    avoided = routing.plan(
-        g, A, B, caps(), [report], grade_data={}, avoid_report_ids=["issue"]
-    )
+    avoided = routing.plan(g, A, B, caps(), [report], grade_data={}, avoid_report_ids=["issue"])
     assert avoided["profile_route"]["length_m"] > normal["profile_route"]["length_m"]
     moved = {**report, "lat": 38.9855, "lon": -76.94475}
-    shifted = routing.plan(
-        g, A, B, caps(), [moved], grade_data={}, avoid_report_ids=["issue"]
-    )
+    shifted = routing.plan(g, A, B, caps(), [moved], grade_data={}, avoid_report_ids=["issue"])
     assert shifted["profile_route"]["length_m"] == normal["profile_route"]["length_m"]
 
 
@@ -213,12 +203,12 @@ def test_refresh_clears_bases_and_rebuilds_hazard_lookup():
     g = grid()
     start, end = endpoints(g)
     routing.plan(g, start, end, caps(), reports(g), grade_data={})
-    assert routing._NETWORKS
+    assert routing._networks
     with patch.object(legacy, "load_graph", return_value=g):
         snapped = legacy.refresh_hazards(reports(g))
-    assert not routing._NETWORKS
-    assert sum(map(len, legacy._HAZARDS_BY_EDGE.values())) == len(snapped)
-    assert not legacy._ROUTE_GRAPH_CACHE
+    assert not routing._networks
+    assert sum(map(len, legacy._hazards_by_edge.values())) == len(snapped)
+    assert not legacy._cost_graphs
 
 
 def test_cached_expiring_report_stops_affecting_next_request():
@@ -234,14 +224,10 @@ def test_cached_expiring_report_stops_affecting_next_request():
         "source": "app",
         "expires_at": "2030-01-01T00:00:00Z",
     }
-    with patch.object(routing, "_active", return_value=True):
-        before = routing.plan(
-            g, A, B, caps(rough_surface="block"), [report], grade_data={}
-        )
-    with patch.object(routing, "_active", return_value=False):
-        after = routing.plan(
-            g, A, B, caps(rough_surface="block"), [report], grade_data={}
-        )
+    with patch.object(storage, "is_active", return_value=True):
+        before = routing.plan(g, A, B, caps(rough_surface="block"), [report], grade_data={})
+    with patch.object(storage, "is_active", return_value=False):
+        after = routing.plan(g, A, B, caps(rough_surface="block"), [report], grade_data={})
     assert after["profile_route"]["length_m"] < before["profile_route"]["length_m"]
 
 

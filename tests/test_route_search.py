@@ -7,7 +7,7 @@ import networkx as nx
 from fastapi import HTTPException
 
 from backend import search
-from backend.app import get_route, place_search
+from backend.api import get_route, place_search
 
 
 class RouteSearchTests(unittest.TestCase):
@@ -17,8 +17,8 @@ class RouteSearchTests(unittest.TestCase):
         graph.add_node(2, x=-76.94469, y=38.98819)
         graph.add_edge(1, 2, key=0, highway="footway", length=260)
         for target, value in [
-            ("backend.app.load_graph", graph),
-            ("backend.graph._read_hazards", []),
+            ("backend.api.load_graph", graph),
+            ("backend.storage.read_active_hazards", []),
             ("backend.routing.grades", ({}, {"status": "test_fixture"})),
         ]:
             patcher = patch(target, return_value=value)
@@ -26,14 +26,10 @@ class RouteSearchTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def test_coordinate_origin_matches_saved_origin(self):
-        named = get_route(
-            "McKeldin Library", "Stamp Student Union", "manual_wheelchair"
-        )
+        named = get_route("McKeldin Library", "Stamp Student Union", "manual_wheelchair")
         gps = get_route("38.98596,-76.94512", "38.98819,-76.94469", "manual_wheelchair")
         self.assertTrue(gps["profile_route"]["points"])
-        self.assertEqual(
-            named["profile_route"]["points"], gps["profile_route"]["points"]
-        )
+        self.assertEqual(named["profile_route"]["points"], gps["profile_route"]["points"])
 
     def test_outside_map_is_rejected_for_either_endpoint(self):
         for start, end in [
@@ -88,16 +84,14 @@ class RouteSearchTests(unittest.TestCase):
             patch("backend.search.local_search", return_value=[]),
             patch(
                 "backend.search.urlopen",
-                return_value=io.BytesIO(
-                    json.dumps({"features": [feature, feature]}).encode()
-                ),
+                return_value=io.BytesIO(json.dumps({"features": [feature, feature]}).encode()),
             ),
         ):
             result = place_search("McKeldin Mall")
         self.assertEqual(len(result), 1)
 
     def test_upstream_timeout_is_actionable(self):
-        with patch("backend.app.search_places", side_effect=TimeoutError):
+        with patch("backend.api.search_places", side_effect=TimeoutError):
             with self.assertRaises(HTTPException) as caught:
                 place_search("Tawes Hall")
             self.assertEqual(caught.exception.status_code, 502)

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend import app as api
+from backend import api, config
 from backend import photo_assessment as photo
 
 
@@ -48,9 +48,7 @@ class PhotoTests(unittest.TestCase):
         raw = image_bytes()
         with (
             patch.dict(os.environ, {"OPENAI_API_KEY": "test-placeholder"}),
-            patch.object(
-                photo, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())
-            ),
+            patch.object(photo, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())),
         ):
             prediction = photo.assess(io.BytesIO(raw))
         _, digest = photo.normalized_photo(io.BytesIO(raw))
@@ -66,9 +64,7 @@ class PhotoTests(unittest.TestCase):
             photo.normalized_photo(io.BytesIO(b"not a photo"))
         with (
             patch.dict(os.environ, {"OPENAI_API_KEY": "test-placeholder"}),
-            patch.object(
-                photo, "urlopen", return_value=io.BytesIO(b'{"status":"incomplete"}')
-            ),
+            patch.object(photo, "urlopen", return_value=io.BytesIO(b'{"status":"incomplete"}')),
             self.assertRaises(photo.AssessmentUnavailable),
         ):
             photo.assess(io.BytesIO(image_bytes()))
@@ -76,7 +72,7 @@ class PhotoTests(unittest.TestCase):
     def test_manual_report_without_key_and_seed_exclusion(self):
         with (
             tempfile.TemporaryDirectory() as temp,
-            patch.object(api, "HAZARDS", Path(temp) / "hazards.json"),
+            patch.object(config, "HAZARDS_FILE", Path(temp) / "hazards.json"),
         ):
             client = TestClient(api.app)
             body = {
@@ -94,9 +90,7 @@ class PhotoTests(unittest.TestCase):
             client.post("/report", data={**body, "source": "seed"})
             self.assertEqual(len(client.get("/hazards").json()), 1)
             self.assertEqual(
-                client.post(
-                    "/report", data={**body, "expires_in_hours": "nan"}
-                ).status_code,
+                client.post("/report", data={**body, "expires_in_hours": "nan"}).status_code,
                 400,
             )
 

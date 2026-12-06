@@ -17,11 +17,7 @@ BBOX = (38.975, -76.959, 39.008, -76.925)
 
 
 def download():
-    query = (
-        '[out:json][timeout:60];nwr["name"]('
-        + ",".join(map(str, BBOX))
-        + ");out center tags;"
-    )
+    query = '[out:json][timeout:60];nwr["name"](' + ",".join(map(str, BBOX)) + ");out center tags;"
     for endpoint in [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
@@ -36,7 +32,7 @@ def download():
             if payload.get("remark"):
                 raise RuntimeError("Overpass returned an incomplete response")
             return payload, endpoint
-        except Exception:  # noqa: BLE001, S110 - retain alternate download-source fallback.
+        except Exception:
             pass
     # Small bounded map extracts provide a reproducible fallback when Overpass is unavailable.
     elements = {}
@@ -180,9 +176,7 @@ def main():
     db.create_index([("location", "2dsphere")])
     from pymongo import ReplaceOne
 
-    db.bulk_write(
-        [ReplaceOne({"_id": p["_id"]}, p, upsert=True) for p in docs], ordered=False
-    )
+    db.bulk_write([ReplaceOne({"_id": p["_id"]}, p, upsert=True) for p in docs], ordered=False)
     # Only this import owns OSM and saved-destination records; preserve future manual records.
     db.delete_many(
         {
@@ -190,14 +184,10 @@ def main():
             "_id": {"$nin": [p["_id"] for p in docs]},
         }
     )
-    db.database["place_imports"].replace_one(
-        {"_id": "campus"}, payload["metadata"], upsert=True
-    )
+    db.database["place_imports"].replace_one({"_id": "campus"}, payload["metadata"], upsert=True)
     if not args.from_file:
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-    print(
-        f"Imported {len(docs)} named places into {db.database.name}.{db.name}. Catalog: {path}"
-    )
+    print(f"Imported {len(docs)} named places into {db.database.name}.{db.name}. Catalog: {path}")
 
 
 if __name__ == "__main__":

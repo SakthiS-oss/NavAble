@@ -12,9 +12,7 @@ class VoiceUnavailable(RuntimeError):
 def transcribe(file, filename="speech.m4a"):
     key = os.environ.get("OPENAI_API_KEY")
     if not key:
-        raise VoiceUnavailable(
-            "Voice input needs the backend OpenAI key. You can still type."
-        )
+        raise VoiceUnavailable("Voice input needs the backend OpenAI key. You can still type.")
     audio = file.read(20 * 1024 * 1024 + 1)
     if not audio or len(audio) > 20 * 1024 * 1024:
         raise ValueError("Record a non-empty clip smaller than 20 MB.")
@@ -28,9 +26,7 @@ def transcribe(file, filename="speech.m4a"):
                 headers={"Authorization": "Bearer " + key},
                 files={"file": ("speech." + extension, audio)},
                 data={
-                    "model": os.environ.get(
-                        "OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe"
-                    ),
+                    "model": os.environ.get("OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe"),
                     "response_format": "json",
                     "prompt": "Transcribe speech in its original language. University of Maryland campus place names include McKeldin Library, McKeldin Mall, Talbot Hall, Stamp Student Union, Iribe Center, Hornbake Library, Eppley Recreation Center, South Campus Dining Hall, Yahentamitsi Dining Hall, Memorial Chapel, and Van Munching Hall.",
                 },

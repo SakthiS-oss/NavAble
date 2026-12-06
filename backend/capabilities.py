@@ -57,9 +57,7 @@ def interpret_capabilities(description, preset="walking"):
     merged = dict(base["multipliers"])
     for kind, value in interpreted["multipliers"].items():
         current = merged.get(kind, 0)
-        merged[kind] = (
-            "block" if current == "block" or value == "block" else max(current, value)
-        )
+        merged[kind] = "block" if current == "block" or value == "block" else max(current, value)
     profile = custom_profile(merged, base["speed"])
     caps = profile_with_capabilities(profile)["capabilities"]
     text = description.lower().replace("can't", "cannot")
@@ -86,16 +84,12 @@ def interpret_capabilities(description, preset="walking"):
     caps = Capabilities(**caps)
     readable = []
     if caps.stairs != "allow":
-        readable.append(
-            "avoid stairs" if caps.stairs == "avoid" else "do not use stairs"
-        )
+        readable.append("avoid stairs" if caps.stairs == "avoid" else "do not use stairs")
     else:
         readable.append("stairs are allowed")
     if caps.rough_surface != "allow":
         readable.append(
-            "avoid rough surfaces"
-            if caps.rough_surface == "avoid"
-            else "do not use rough surfaces"
+            "avoid rough surfaces" if caps.rough_surface == "avoid" else "do not use rough surfaces"
         )
     for direction in ("uphill", "downhill"):
         limit = getattr(caps, f"max_{direction}_pct")
@@ -127,11 +121,7 @@ def interpret_capabilities_openai(description, preset="walking"):
     key = os.environ.get("OPENAI_API_KEY")
     if not key:
         raise CapabilitiesInterpretationError("OpenAI is not configured.")
-    if (
-        not isinstance(description, str)
-        or not description.strip()
-        or len(description) > 500
-    ):
+    if not isinstance(description, str) or not description.strip() or len(description) > 500:
         raise ValueError("Description must contain 1 to 500 characters.")
     if preset not in PROFILE_SETTINGS:
         raise ValueError("Unknown mobility preset.")
@@ -220,9 +210,7 @@ def interpret_capabilities_openai(description, preset="walking"):
             "Could not reach OpenAI to interpret route needs."
         ) from error
     if body.get("status") != "completed":
-        raise CapabilitiesInterpretationError(
-            "OpenAI did not complete the capability draft."
-        )
+        raise CapabilitiesInterpretationError("OpenAI did not complete the capability draft.")
     text = "".join(
         part.get("text", "")
         for item in body.get("output", [])
@@ -249,14 +237,10 @@ def interpret_capabilities_openai(description, preset="walking"):
         if rank[local_caps[key]] > rank[merged[key]]:
             merged[key] = local_caps[key]
     for key in ("max_uphill_pct", "max_downhill_pct"):
-        limits = [
-            value for value in (local_caps[key], merged[key]) if value is not None
-        ]
+        limits = [value for value in (local_caps[key], merged[key]) if value is not None]
         merged[key] = min(limits) if limits else None
     widths = [
-        value
-        for value in (local_caps["min_width_m"], merged["min_width_m"])
-        if value is not None
+        value for value in (local_caps["min_width_m"], merged["min_width_m"]) if value is not None
     ]
     merged["min_width_m"] = max(widths) if widths else None
     if local_caps["unknown_policy"] == "exclude":

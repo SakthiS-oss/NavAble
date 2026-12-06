@@ -7,9 +7,10 @@ from backend.capabilities import (
     interpret_capabilities,
     profile_with_capabilities,
 )
-from backend.graph import route as graph_route
-from backend.graph import snap_hazards, steps
+from backend.graph import snap_hazards
+from backend.guidance import steps
 from backend.profiles import PROFILE_SETTINGS
+from backend.reference_routing import route_path
 from backend.routing import edge_decision, plan
 
 
@@ -49,9 +50,7 @@ def campus_graph(stairs=False):
 
 
 def profile(**kwargs):
-    return profile_with_capabilities(
-        PROFILE_SETTINGS["walking"], Capabilities(**kwargs)
-    )
+    return profile_with_capabilities(PROFILE_SETTINGS["walking"], Capabilities(**kwargs))
 
 
 A = (38.985, -76.945)
@@ -76,16 +75,14 @@ class PersonalizedTests(unittest.TestCase):
             "severity": 3,
         }
         snapped = snap_hazards(g, [hazard])
-        result = graph_route(
+        path = route_path(
             g,
             (lat, start_lon),
             (lat, end_lon),
             {"speed": 1.3, "multipliers": {}},
             snapped,
         )
-        hazard_step = next(
-            step for step in steps(result) if step.get("hazard_id") == "mid-edge"
-        )
+        hazard_step = next(step for step in steps(path) if step.get("hazard_id") == "mid-edge")
         self.assertAlmostEqual(hazard_step["distance_m"], 50, delta=2)
         self.assertIn("about 50 m", hazard_step["instruction"])
 
@@ -101,15 +98,11 @@ class PersonalizedTests(unittest.TestCase):
     def test_mapped_stairs_respect_individual_override(self):
         g = campus_graph(stairs=True)
         self.assertLess(
-            plan(g, A, B, profile(stairs="allow"), grade_data={})["profile_route"][
-                "length_m"
-            ],
+            plan(g, A, B, profile(stairs="allow"), grade_data={})["profile_route"]["length_m"],
             100,
         )
         self.assertGreater(
-            plan(g, A, B, profile(stairs="block"), grade_data={})["profile_route"][
-                "length_m"
-            ],
+            plan(g, A, B, profile(stairs="block"), grade_data={})["profile_route"]["length_m"],
             200,
         )
 
@@ -123,12 +116,8 @@ class PersonalizedTests(unittest.TestCase):
             "hazard_type": "rough_surface",
             "severity": 4,
         }
-        tolerant = plan(
-            g, A, B, profile(rough_surface="allow"), [report], grade_data={}
-        )
-        cautious = plan(
-            g, A, B, profile(rough_surface="block"), [report], grade_data={}
-        )
+        tolerant = plan(g, A, B, profile(rough_surface="allow"), [report], grade_data={})
+        cautious = plan(g, A, B, profile(rough_surface="block"), [report], grade_data={})
         self.assertLess(tolerant["profile_route"]["length_m"], 100)
         self.assertGreater(cautious["profile_route"]["length_m"], 200)
         self.assertEqual(cautious["hazards_avoided"][0]["id"], "test-only")
@@ -164,9 +153,9 @@ class PersonalizedTests(unittest.TestCase):
             "expires_at": "2000-01-01T00:00:00Z",
         }
         self.assertLess(
-            plan(g, A, B, profile(rough_surface="block"), [r], grade_data={})[
-                "profile_route"
-            ]["length_m"],
+            plan(g, A, B, profile(rough_surface="block"), [r], grade_data={})["profile_route"][
+                "length_m"
+            ],
             100,
         )
         r.pop("expires_at")

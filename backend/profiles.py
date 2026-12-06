@@ -7,6 +7,8 @@ from math import isfinite
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from backend.config import HAZARD_COST_METERS, WALKING_SPEED_MPS
+
 HAZARD_TYPES = (
     "stairs",
     "steep_slope",
@@ -18,11 +20,10 @@ HAZARD_TYPES = (
     "broken_elevator",
     "other",
 )
-HAZARD_MULTIPLIER = 40
-_ZERO = {kind: 0 for kind in HAZARD_TYPES}
-_BASE = {kind: 1 for kind in HAZARD_TYPES}
+_ZERO = dict.fromkeys(HAZARD_TYPES, 0)
+_BASE = dict.fromkeys(HAZARD_TYPES, 1)
 PROFILE_SETTINGS = {
-    "walking": {"speed": 1.3, "multipliers": dict(_ZERO)},
+    "walking": {"speed": WALKING_SPEED_MPS, "multipliers": dict(_ZERO)},
     "manual_wheelchair": {
         "speed": 1.0,
         "multipliers": {
@@ -108,10 +109,12 @@ def custom_profile(multipliers, speed):
     for kind, value in multipliers.items():
         if kind not in HAZARD_TYPES or not (
             value == "block"
-            or isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and isfinite(value)
-            and value >= 0
+            or (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and isfinite(value)
+                and value >= 0
+            )
         ):
             raise ValueError(f"invalid multiplier for {kind}")
         values[kind] = value
@@ -183,9 +186,7 @@ def recommend_profile(description):
             for kind, value in PROFILE_SETTINGS[name]["multipliers"].items():
                 current = multipliers[kind]
                 multipliers[kind] = (
-                    "block"
-                    if value == "block" or current == "block"
-                    else max(current, value)
+                    "block" if value == "block" or current == "block" else max(current, value)
                 )
     else:
         speed = 1.0
@@ -194,9 +195,7 @@ def recommend_profile(description):
     matched = []
     hard_avoids = []
     for kind, phrases in _NEED_TERMS.items():
-        matched_terms = [
-            phrase for phrase in phrases if re.search(rf"\b{phrase}\b", text)
-        ]
+        matched_terms = [phrase for phrase in phrases if re.search(rf"\b{phrase}\b", text)]
         if matched_terms:
             matched.append(kind)
             current = multipliers[kind]
@@ -213,7 +212,7 @@ def recommend_profile(description):
     if selected:
         for kind, value in multipliers.items():
             if (
-                value == "block" or isinstance(value, (int, float)) and value > 1
+                value == "block" or (isinstance(value, (int, float)) and value > 1)
             ) and kind not in matched:
                 matched.append(kind)
 
@@ -239,7 +238,9 @@ def recommend_profile(description):
         explanation = f"Matched {profile_name}; prioritizing routes that avoid {readable}. You can change the preferences and compare another route."
         if hard_avoids:
             blocked = ", ".join(item.replace("_", " ") for item in hard_avoids)
-            explanation += f" Paths with {blocked} are treated as impassable based on your description."
+            explanation += (
+                f" Paths with {blocked} are treated as impassable based on your description."
+            )
     else:
         explanation = "I could not identify a route preference in that description, so I used a cautious general-access route. Try mentioning features such as stairs, steep slopes, or rough paths."
     return profile, {
@@ -331,18 +332,12 @@ def recommend_profile_openai(description):
             body = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         # Never return upstream response bodies; they may contain sensitive details.
-        raise OpenAIInterpretationError(
-            f"OpenAI request failed with HTTP {exc.code}."
-        ) from exc
+        raise OpenAIInterpretationError(f"OpenAI request failed with HTTP {exc.code}.") from exc
     except (URLError, TimeoutError, OSError, ValueError) as exc:
-        raise OpenAIInterpretationError(
-            "Could not reach OpenAI to interpret route needs."
-        ) from exc
+        raise OpenAIInterpretationError("Could not reach OpenAI to interpret route needs.") from exc
 
     if body.get("status") != "completed":
-        raise OpenAIInterpretationError(
-            "OpenAI did not complete the route-needs interpretation."
-        )
+        raise OpenAIInterpretationError("OpenAI did not complete the route-needs interpretation.")
     text = "".join(
         part.get("text", "")
         for item in body.get("output", [])
@@ -359,9 +354,7 @@ def recommend_profile_openai(description):
 
     selected = parsed.get("profile")
     if selected not in preset_names:
-        raise OpenAIInterpretationError(
-            "OpenAI returned an unsupported mobility profile."
-        )
+        raise OpenAIInterpretationError("OpenAI returned an unsupported mobility profile.")
     base = (
         PROFILE_SETTINGS[selected]
         if selected != "custom"
@@ -381,9 +374,7 @@ def recommend_profile_openai(description):
     speed = min(base["speed"], 0.7) if parsed.get("slower_pace") else base["speed"]
     profile = custom_profile(multipliers, speed)
     readable = ", ".join(kind.replace("_", " ") for kind in matched)
-    explanation = (
-        f"OpenAI interpreted your stated needs as {selected.replace('_', ' ')}"
-    )
+    explanation = f"OpenAI interpreted your stated needs as {selected.replace('_', ' ')}"
     if readable:
         explanation += f", prioritizing {readable}"
     if parsed.get("slower_pace"):
@@ -398,7 +389,6 @@ def recommend_profile_openai(description):
 
 
 # Heuristics for route preference costs, not probabilities or accessibility certification.
-HAZARD_COST_METERS = HAZARD_MULTIPLIER
 HAZARD_HALF_LIFE_DAYS = {
     "stairs": 90,
     "steep_slope": 90,
@@ -476,11 +466,7 @@ def report_confidences(reports, now=None):
     for i, report in enumerate(reports):
         x, y = positions[i]
         contributors = set()
-        own = (
-            report.get("reporter_id")
-            if report.get("reporter_verified") is True
-            else None
-        )
+        own = report.get("reporter_id") if report.get("reporter_verified") is True else None
         if own is not None:
             own = str(own)
         for dx in (-1, 0, 1):
@@ -578,9 +564,7 @@ def soft_hazard_cost(reports, multipliers):
             or not isinstance(weight, (int, float))
         ):
             continue
-        value = routing_cost(
-            report.get("severity", 1), weight, report.get("confidence", 0.6)
-        )
+        value = routing_cost(report.get("severity", 1), weight, report.get("confidence", 0.6))
         point = (
             TO_METERS.transform(report["lon"], report["lat"])
             if "lon" in report and "lat" in report

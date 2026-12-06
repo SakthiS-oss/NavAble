@@ -1,12 +1,19 @@
-fastapi
-uvicorn
-osmnx
-networkx
-pillow
-python-multipart
+# Runtime dependencies for the backend and the ChatGPT plugin server.
+# Pinned to the versions the project is developed and tested with.
+fastapi==0.165.1
+uvicorn==0.55.0
+python-multipart==0.0.34
+pydantic==2.14.4
+python-dotenv==1.2.4
+httpx==0.29.0
+networkx==3.7
+osmnx==2.2.0
+numpy==2.5.5
+scipy>=1.14,<2  # pin with the output of `pip show scipy` once confirmed
+shapely==2.2.0
+pyproj==3.8.0
+pillow==13.0.0
+pymongo==4.20.2
 
-rasterio
-httpx
-python-dotenv
-pymongo>=4.6,<5
-scipy
+# Only needed by scripts/prepare_elevation.py.
+rasterio==1.5.2

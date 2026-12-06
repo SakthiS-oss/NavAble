@@ -5,7 +5,8 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
-from backend import app as api_module
+from backend import api as api_module
+from backend import config, storage
 
 
 def request_from(host):
@@ -43,8 +44,8 @@ def test_admin_requires_matching_configured_token(monkeypatch):
 def test_hazard_write_replaces_file_atomically(monkeypatch, tmp_path):
     target = tmp_path / "hazards.json"
     target.write_text("[]", encoding="utf-8")
-    monkeypatch.setattr(api_module, "HAZARDS", target)
+    monkeypatch.setattr(config, "HAZARDS_FILE", target)
     items = [{"id": "written", "reported_at": "now"}]
-    api_module.write_hazards(items)
+    storage.write_hazards(items)
     assert json.loads(target.read_text(encoding="utf-8")) == items
     assert list(Path(tmp_path).iterdir()) == [target]

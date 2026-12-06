@@ -38,9 +38,7 @@ def test_three_distinct_accessible_routes_are_ranked_and_explained():
         max_alternatives=3,
     )
     assert len(r["alternatives"]) == 3
-    assert [p["cost"] for p in r["alternatives"]] == sorted(
-        p["cost"] for p in r["alternatives"]
-    )
+    assert [p["cost"] for p in r["alternatives"]] == sorted(p["cost"] for p in r["alternatives"])
     for p in r["alternatives"]:
         assert not p["blocked"]
         assert p["steps"]

@@ -5,7 +5,7 @@ from math import cos, radians, sin
 import networkx as nx
 import pytest
 
-from backend.graph import steps
+from backend.guidance import EdgeGeometry, RoutePath, steps
 
 
 def path_route(angle=90, length=30, names=(None, None)):
@@ -20,15 +20,13 @@ def path_route(angle=90, length=30, names=(None, None)):
     graph.add_edge(0, 1, length=length, name=names[0])
     graph.add_edge(1, 2, length=30, name=names[1])
     coords = {n: [d["y"], d["x"]] for n, d in graph.nodes(data=True)}
-    return {
-        "_nodes": [0, 1, 2],
-        "_coords": coords,
-        "points": list(coords.values()),
-        "_edge_info": {
-            (u, v): {**data, "points": [coords[u], coords[v]]}
-            for u, v, data in graph.edges(data=True)
-        },
+    edges = {
+        (u, v): EdgeGeometry(
+            length=data["length"], points=[coords[u], coords[v]], name=data["name"]
+        )
+        for u, v, data in graph.edges(data=True)
     }
+    return RoutePath(nodes=[0, 1, 2], points=list(coords.values()), edges=edges, coords=coords)
 
 
 @pytest.mark.parametrize(

@@ -33,7 +33,7 @@ def diverse_paths(network, count=3):
         return accepted
     simple = nx.DiGraph()
     simple.add_nodes_from(network.nodes)
-    for a, b, key, data in network.edges(keys=True, data=True):
+    for a, b, data in network.edges(data=True):
         if not simple.has_edge(a, b) or data["cost"] < simple[a][b]["cost"]:
             simple.add_edge(a, b, cost=data["cost"])
     seen = {tuple(primary)}

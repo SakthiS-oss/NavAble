@@ -18,9 +18,7 @@ from fastapi.responses import JSONResponse, Response
 BACKEND_URL = os.environ.get("NAVABLE_API_URL", "http://127.0.0.1:8000").rstrip("/")
 PROTOCOL_VERSION = "2025-11-25"
 SUPPORTED_PROTOCOLS = {"2025-03-26", "2025-06-18", PROTOCOL_VERSION}
-app = FastAPI(
-    title="NavAble MCP Plugin", version="1.0.0", docs_url=None, redoc_url=None
-)
+app = FastAPI(title="NavAble MCP Plugin", version="1.0.0", docs_url=None, redoc_url=None)
 
 TOOLS = [
     {
@@ -204,9 +202,7 @@ def _backend_request(path, payload=None):
             detail = str(exc)
         raise ToolError(f"NavAble API returned HTTP {exc.code}: {detail}") from exc
     except (URLError, TimeoutError, OSError, ValueError) as exc:
-        raise ToolError(
-            f"Could not reach the NavAble API at {BACKEND_URL}: {exc}"
-        ) from exc
+        raise ToolError(f"Could not reach the NavAble API at {BACKEND_URL}: {exc}") from exc
 
 
 def _submit_report(arguments):
@@ -234,9 +230,7 @@ def _submit_report(arguments):
             [
                 f"--{boundary}\r\n".encode(),
                 f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode(),
-                str(value).lower().encode()
-                if isinstance(value, bool)
-                else str(value).encode(),
+                str(value).lower().encode() if isinstance(value, bool) else str(value).encode(),
                 b"\r\n",
             ]
         )
@@ -258,9 +252,7 @@ def _submit_report(arguments):
             detail = json.loads(exc.read().decode("utf-8")).get("detail", str(exc))
         except (ValueError, AttributeError):
             detail = str(exc)
-        raise ToolError(
-            f"NavAble rejected the report (HTTP {exc.code}): {detail}"
-        ) from exc
+        raise ToolError(f"NavAble rejected the report (HTTP {exc.code}): {detail}") from exc
     except (URLError, TimeoutError, OSError, ValueError) as exc:
         raise ToolError(f"Could not submit the report to NavAble: {exc}") from exc
 
@@ -293,11 +285,7 @@ def _call_tool(name, arguments):
         since = arguments.get("since_minutes", 60)
         min_severity = arguments.get("min_severity", 1)
         hazard_type = arguments.get("hazard_type")
-        if (
-            not isinstance(since, int)
-            or isinstance(since, bool)
-            or not 1 <= since <= 1440
-        ):
+        if not isinstance(since, int) or isinstance(since, bool) or not 1 <= since <= 1440:
             raise ToolError("since_minutes must be an integer from 1 to 1440")
         if (
             not isinstance(min_severity, int)
@@ -331,16 +319,10 @@ def _call_tool(name, arguments):
         }
 
     if name == "recommend_accessible_route":
-        start, end, needs = (
-            arguments.get(key) for key in ("start", "end", "mobility_needs")
-        )
+        start, end, needs = (arguments.get(key) for key in ("start", "end", "mobility_needs"))
         profile = arguments.get("profile", "walking")
-        if not all(
-            isinstance(value, str) and value.strip() for value in (start, end, needs)
-        ):
-            raise ToolError(
-                "start, end, and mobility_needs are required non-empty strings"
-            )
+        if not all(isinstance(value, str) and value.strip() for value in (start, end, needs)):
+            raise ToolError("start, end, and mobility_needs are required non-empty strings")
         if len(needs) > 500:
             raise ToolError("mobility_needs must be 500 characters or fewer")
         if profile not in (
@@ -439,9 +421,7 @@ async def handle_mcp_request(payload):
     if method == "ping":
         return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {}})
     if method == "tools/list":
-        return JSONResponse(
-            {"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}}
-        )
+        return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}})
     if method == "tools/call":
         if not isinstance(params, dict) or not isinstance(params.get("name"), str):
             return _rpc_error(request_id, -32602, "tools/call requires a tool name")
@@ -463,15 +443,13 @@ async def handle_mcp_request(payload):
                     },
                 }
             )
-        except Exception as exc:  # noqa: BLE001 - MCP boundary must return a protocol error.
+        except Exception as exc:
             return JSONResponse(
                 {
                     "jsonrpc": "2.0",
                     "id": request_id,
                     "result": {
-                        "content": [
-                            {"type": "text", "text": f"NavAble plugin error: {exc}"}
-                        ],
+                        "content": [{"type": "text", "text": f"NavAble plugin error: {exc}"}],
                         "isError": True,
                     },
                 }

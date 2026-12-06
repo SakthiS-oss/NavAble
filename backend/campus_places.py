@@ -14,21 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def normalize(value):
-    value = (
-        unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode().lower()
-    )
+    value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode().lower()
     return " ".join(re.findall(r"[a-z0-9]+", value))
 
 
 def prepare(place):
-    names = {
-        normalize(n) for n in [place["name"], *place.get("aliases", [])] if normalize(n)
-    }
+    names = {normalize(n) for n in [place["name"], *place.get("aliases", [])] if normalize(n)}
     prefixes = {
-        token[:i]
-        for name in names
-        for token in name.split()
-        for i in range(2, len(token) + 1)
+        token[:i] for name in names for token in name.split() for i in range(2, len(token) + 1)
     }
     return {
         **place,
@@ -59,8 +52,7 @@ def public(place):
     return {
         k: v
         for k, v in place.items()
-        if k
-        in ("id", "name", "lat", "lon", "address", "source", "source_url", "category")
+        if k in ("id", "name", "lat", "lon", "address", "source", "source_url", "category")
     }
 
 
@@ -128,6 +120,4 @@ def catalog():
     except PyMongoError:
         pass
     path = ROOT / "data" / "campus_places.json"
-    return [
-        public(p) for p in snapshot(path.stat().st_mtime_ns if path.exists() else 0)
-    ]
+    return [public(p) for p in snapshot(path.stat().st_mtime_ns if path.exists() else 0)]

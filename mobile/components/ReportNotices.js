@@ -1,0 +1,37 @@
+import { Text, View } from "react-native";
+
+import { issueMessage } from "../lib/routes";
+import { styles } from "../theme";
+
+// Warnings about community reports on the chosen route and on the standard route.
+export default function ReportNotices({ onRoute, avoided, maxOnRoute = 3, maxAvoided = 2 }) {
+  return (
+    <>
+      {onRoute.length > 0 && (
+        <View accessibilityRole="alert" style={styles.reportWarning}>
+          <Text style={styles.reportWarningTitle}>Reported issue on the selected route</Text>
+          {onRoute.slice(0, maxOnRoute).map((hazard) => (
+            <Text key={hazard.id} style={styles.body}>
+              {issueMessage(hazard)}
+            </Text>
+          ))}
+          {onRoute.length > maxOnRoute && (
+            <Text style={styles.caption}>
+              {onRoute.length - maxOnRoute} more reports are marked on the map.
+            </Text>
+          )}
+        </View>
+      )}
+      {avoided.length > 0 && (
+        <View accessibilityRole="alert" style={styles.reportNotice}>
+          <Text style={styles.reportWarningTitle}>Reported issue on the standard route</Text>
+          {avoided.slice(0, maxAvoided).map((hazard) => (
+            <Text key={hazard.id} style={styles.body}>
+              {issueMessage(hazard)}
+            </Text>
+          ))}
+        </View>
+      )}
+    </>
+  );
+}

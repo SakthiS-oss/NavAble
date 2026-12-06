@@ -61,9 +61,7 @@ def assess(file, description=""):
             "Photo AI is not configured. You can still submit a manual barrier report."
         )
     image, digest = normalized_photo(file)
-    model = os.environ.get(
-        "OPENAI_VISION_MODEL", os.environ.get("OPENAI_MODEL", "gpt-4.1")
-    )
+    model = os.environ.get("OPENAI_VISION_MODEL", os.environ.get("OPENAI_MODEL", "gpt-4.1"))
     payload = {
         "model": model,
         "store": False,
@@ -86,8 +84,7 @@ def assess(file, description=""):
                     },
                     {
                         "type": "input_image",
-                        "image_url": "data:image/jpeg;base64,"
-                        + base64.b64encode(image).decode(),
+                        "image_url": "data:image/jpeg;base64," + base64.b64encode(image).decode(),
                     },
                 ],
             }
@@ -125,9 +122,7 @@ def assess(file, description=""):
             "Photo assessment could not complete. Retry or submit a manual report; no AI result was assumed."
         ) from error
     ident = uuid.uuid4().hex
-    result.update(
-        {"assessment_id": ident, "model": model, "status": "unverified_ai_suggestion"}
-    )
+    result.update({"assessment_id": ident, "model": model, "status": "unverified_ai_suggestion"})
     with _LOCK:
         _RECORDS[ident] = (monotonic(), digest, result)
         while len(_RECORDS) > 128:

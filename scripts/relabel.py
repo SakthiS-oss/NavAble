@@ -64,9 +64,7 @@ def write_with_backup(path, original, updated):
     this standalone utility does not share the live server's report-write lock.
     """
     if path.read_bytes() != original:
-        raise ValueError(
-            "Hazards changed during review; retry with the backend stopped"
-        )
+        raise ValueError("Hazards changed during review; retry with the backend stopped")
     backup_dir = path.parent / "backups"
     backup_dir.mkdir(exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
@@ -97,9 +95,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("labels", type=Path)
     parser.add_argument("--hazards", type=Path, default=Path("data/hazards.json"))
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Print a diff without writing"
-    )
+    parser.add_argument("--dry-run", action="store_true", help="Print a diff without writing")
     parser.add_argument(
         "--trust-labels",
         action="store_true",
@@ -116,9 +112,7 @@ def main(argv=None):
         if result == hazards:
             print("No changes; no backup needed")
             return
-        updated = (json.dumps(result, indent=2, ensure_ascii=False) + "\n").encode(
-            "utf-8"
-        )
+        updated = (json.dumps(result, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         if args.dry_run:
             print(
                 "".join(
@@ -136,11 +130,7 @@ def main(argv=None):
         backup = write_with_backup(args.hazards, original, updated)
     except (TypeError, ValueError, OSError) as exc:
         parser.error(str(exc))
-    mode = (
-        "Applied reviewed labels"
-        if args.trust_labels
-        else "Stored unapplied suggestions"
-    )
+    mode = "Applied reviewed labels" if args.trust_labels else "Stored unapplied suggestions"
     print(f"{mode} for {len(labels)} hazard(s). Backup: {backup}")
 
 
