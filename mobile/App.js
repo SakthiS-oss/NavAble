@@ -15,11 +15,10 @@ import { words } from "./lib/voiceLanguage";
 import NavigateScreen from "./screens/NavigateScreen";
 import ReportScreen from "./screens/ReportScreen";
 import SettingsScreen from "./screens/SettingsScreen";
-import SlopeScreen from "./screens/SlopeScreen";
 import useTheme, { ThemeProvider } from "./hooks/useTheme";
 import { isRTL, setLanguage, t } from "./lib/i18n";
 
-const TABS = ["Navigate", "Report", "Slope", "Settings"];
+const TABS = ["Navigate", "Report", "Settings"];
 
 export default function App() {
   return (
@@ -167,9 +166,6 @@ function NavAble() {
         draft={reportDraft}
         onReportsChanged={planner.refreshRoute}
       />
-    ),
-    Slope: (
-      <SlopeScreen backend={backend} location={location} onReportsChanged={planner.refreshRoute} />
     ),
     Settings: (
       <SettingsScreen

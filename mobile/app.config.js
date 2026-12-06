@@ -16,7 +16,6 @@ module.exports = ({ config }) => ({
       NSCameraUsageDescription: "NavAble uses the camera to document campus access barriers.",
       NSMicrophoneUsageDescription:
         "NavAble uses your microphone to enter places and mobility needs by voice.",
-      NSMotionUsageDescription: "NavAble uses motion sensors to measure ramp slopes.",
     },
   },
   android: {

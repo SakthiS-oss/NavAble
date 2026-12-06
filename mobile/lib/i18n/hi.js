@@ -2,7 +2,6 @@
 export default {
   "tab.Navigate": "नेविगेट",
   "tab.Report": "रिपोर्ट",
-  "tab.Slope": "ढलान",
   "tab.Settings": "सेटिंग्स",
   "tab.a11y": "{name} टैब",
 
@@ -226,24 +225,6 @@ export default {
   "list.timeUnavailable": "रिपोर्ट का समय उपलब्ध नहीं",
   "list.unverified": " · असत्यापित सामुदायिक रिपोर्ट",
   "list.deleteButton": "{label} रिपोर्ट हटाएँ",
-
-  "slope.title": "ढलान मीटर",
-  "slope.noSensor": "यह फ़ोन मोशन सेंसर की रीडिंग नहीं देता।",
-  "slope.instructions":
-    "1. फ़ोन को समतल ज़मीन पर सपाट रखें और शून्य पर टैप करें। 2. उसे रैंप पर ढलान की दिशा में सपाट रखें। 3. रीडिंग स्थिर होने तक प्रतीक्षा करें।",
-  "slope.zeroAgain": "समतल ज़मीन पर फिर से शून्य करें",
-  "slope.zero": "समतल ज़मीन पर शून्य करें",
-  "slope.waiting": "सेंसर रीडिंग की प्रतीक्षा…",
-  "slope.zeroFirst": "मापने से पहले मीटर को शून्य करें।",
-  "slope.gentle": "हल्की",
-  "slope.steepForSome": "कुछ लोगों के लिए खड़ी",
-  "slope.steeperThanRamp": "1:12 रैंप से ज़्यादा खड़ी",
-  "slope.rampNote":
-    "सुलभ रैंप आम तौर पर 1:12 ({percent}%) से ज़्यादा खड़े नहीं होते। फ़ोन की रीडिंग अनुमान हैं; ये किसी रैंप को प्रमाणित नहीं करतीं।",
-  "slope.save": "खड़ी ढलान रिपोर्ट के रूप में सहेजें",
-  "slope.savedTitle": "ढलान सहेजी गई",
-  "slope.savedBody": "मापी गई ढलान सामुदायिक रिपोर्ट के रूप में जोड़ दी गई।",
-  "slope.saveError": "ढलान सहेजी नहीं जा सकी",
 
   "settings.title": "आपकी प्रोफ़ाइल",
   "settings.language": "भाषा / Language",

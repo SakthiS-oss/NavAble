@@ -5,7 +5,6 @@ export default {
   // Tabs
   "tab.Navigate": "Navigate",
   "tab.Report": "Report",
-  "tab.Slope": "Slope",
   "tab.Settings": "Settings",
   "tab.a11y": "{name} tab",
 
@@ -247,25 +246,6 @@ export default {
   "list.timeUnavailable": "Report time unavailable",
   "list.unverified": " · unverified community report",
   "list.deleteButton": "Delete {label} report",
-
-  // Slope meter
-  "slope.title": "Slope meter",
-  "slope.noSensor": "This phone does not report motion sensor readings.",
-  "slope.instructions":
-    "1. Place the phone flat on level ground and tap Zero. 2. Lay it flat on the ramp, pointing up or down the slope. 3. Wait for the reading to settle.",
-  "slope.zeroAgain": "Zero again on flat ground",
-  "slope.zero": "Zero on flat ground",
-  "slope.waiting": "Waiting for sensor readings…",
-  "slope.zeroFirst": "Zero the meter before measuring.",
-  "slope.gentle": "Gentle",
-  "slope.steepForSome": "Steep for some users",
-  "slope.steeperThanRamp": "Steeper than a 1:12 ramp",
-  "slope.rampNote":
-    "Accessible ramps are usually no steeper than 1:12 ({percent}%). Phone readings are estimates; they do not certify a ramp.",
-  "slope.save": "Save as steep slope report",
-  "slope.savedTitle": "Slope saved",
-  "slope.savedBody": "The measured slope was added as a community report.",
-  "slope.saveError": "Could not save slope",
 
   // Settings
   "settings.title": "Your profile",

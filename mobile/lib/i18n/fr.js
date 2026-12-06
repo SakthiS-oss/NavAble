@@ -2,7 +2,6 @@
 export default {
   "tab.Navigate": "Naviguer",
   "tab.Report": "Signaler",
-  "tab.Slope": "Pente",
   "tab.Settings": "Réglages",
   "tab.a11y": "Onglet {name}",
 
@@ -239,24 +238,6 @@ export default {
   "list.timeUnavailable": "Heure du signalement indisponible",
   "list.unverified": " · signalement communautaire non vérifié",
   "list.deleteButton": "Supprimer le signalement : {label}",
-
-  "slope.title": "Mesure de pente",
-  "slope.noSensor": "Ce téléphone ne fournit pas de données du capteur de mouvement.",
-  "slope.instructions":
-    "1. Posez le téléphone à plat sur un sol horizontal et touchez Zéro. 2. Posez-le à plat sur la rampe, dans le sens de la pente. 3. Attendez que la mesure se stabilise.",
-  "slope.zeroAgain": "Refaire le zéro sur sol plat",
-  "slope.zero": "Faire le zéro sur sol plat",
-  "slope.waiting": "En attente des données du capteur…",
-  "slope.zeroFirst": "Faites le zéro avant de mesurer.",
-  "slope.gentle": "Douce",
-  "slope.steepForSome": "Raide pour certaines personnes",
-  "slope.steeperThanRamp": "Plus raide qu’une rampe 1:12",
-  "slope.rampNote":
-    "Les rampes accessibles ne dépassent généralement pas 1:12 ({percent} %). Les mesures du téléphone sont des estimations ; elles ne certifient pas une rampe.",
-  "slope.save": "Enregistrer comme signalement de pente",
-  "slope.savedTitle": "Pente enregistrée",
-  "slope.savedBody": "La pente mesurée a été ajoutée comme signalement communautaire.",
-  "slope.saveError": "Impossible d’enregistrer la pente",
 
   "settings.title": "Votre profil",
   "settings.language": "Langue / Language",

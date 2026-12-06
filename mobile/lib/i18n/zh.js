@@ -2,7 +2,6 @@
 export default {
   "tab.Navigate": "导航",
   "tab.Report": "报告",
-  "tab.Slope": "坡度",
   "tab.Settings": "设置",
   "tab.a11y": "{name}标签页",
 
@@ -218,23 +217,6 @@ export default {
   "list.timeUnavailable": "报告时间不可用",
   "list.unverified": " · 未经核实的社区报告",
   "list.deleteButton": "删除{label}报告",
-
-  "slope.title": "坡度仪",
-  "slope.noSensor": "此手机不提供运动传感器读数。",
-  "slope.instructions":
-    "1. 将手机平放在水平地面上，点按“归零”。2. 将手机沿坡度方向平放在坡道上。3. 等待读数稳定。",
-  "slope.zeroAgain": "在平地上重新归零",
-  "slope.zero": "在平地上归零",
-  "slope.waiting": "正在等待传感器读数…",
-  "slope.zeroFirst": "测量前请先归零。",
-  "slope.gentle": "平缓",
-  "slope.steepForSome": "对部分人较陡",
-  "slope.steeperThanRamp": "比 1:12 坡道更陡",
-  "slope.rampNote": "无障碍坡道通常不陡于 1:12（{percent}%）。手机读数只是估计，不能用于认证坡道。",
-  "slope.save": "保存为陡坡报告",
-  "slope.savedTitle": "坡度已保存",
-  "slope.savedBody": "测得的坡度已作为社区报告添加。",
-  "slope.saveError": "无法保存坡度",
 
   "settings.title": "你的档案",
   "settings.language": "语言 / Language",

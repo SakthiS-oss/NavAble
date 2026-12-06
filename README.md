@@ -50,7 +50,7 @@ NavAble/
 │   └── photos/               Uploaded report photos
 ├── mobile/
 │   ├── App.js                Tabs and composition; state lives in hooks/
-│   ├── screens/              NavigateScreen, ReportScreen, SlopeScreen, SettingsScreen
+│   ├── screens/              NavigateScreen, ReportScreen, SettingsScreen
 │   ├── components/           Button, RouteMap, MapPanel, RouteCard, StepList, PlaceSearch, …
 │   ├── hooks/                useApi, useLocation, useProfile, useRoutePlanner, useNavigation
 │   ├── lib/                  Import-free helpers tested with Node (guidance, trip, api, …)

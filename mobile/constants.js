@@ -9,7 +9,6 @@ export const STORAGE_KEYS = {
   voice: "voice",
   vibration: "vibration",
   language: "voiceLanguage",
-  slopeZero: "navable.slopeZero.v1",
   appearance: "navable.appearance.v1",
 };
 
@@ -97,10 +96,6 @@ export const MAX_FIX_ACCURACY_M = 35; // Coarser fixes pause turn guidance.
 export const STALE_FIX_MS = 30000; // Older fixes are not used for guidance.
 export const BACKWARD_TOLERANCE_M = 20; // Moving back this far triggers a direction hint.
 export const HAZARD_POLL_MS = 5000;
-
-// Ramp slope guidance: 1:12 is the usual maximum for an accessible ramp.
-export const MAX_RAMP_SLOPE_PCT = 100 / 12;
-export const GENTLE_SLOPE_PCT = 5;
 
 // Walking-scale camera that follows the traveler. Every field is given so the map
 // never inherits a bad camera: iOS ignores `zoom` and uses `altitude` (meters).

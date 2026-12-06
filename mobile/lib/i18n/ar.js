@@ -2,7 +2,6 @@
 export default {
   "tab.Navigate": "التنقل",
   "tab.Report": "إبلاغ",
-  "tab.Slope": "الميل",
   "tab.Settings": "الإعدادات",
   "tab.a11y": "علامة تبويب {name}",
 
@@ -224,24 +223,6 @@ export default {
   "list.timeUnavailable": "وقت البلاغ غير متاح",
   "list.unverified": " · بلاغ مجتمعي غير موثّق",
   "list.deleteButton": "حذف بلاغ {label}",
-
-  "slope.title": "مقياس الميل",
-  "slope.noSensor": "هذا الهاتف لا يوفّر قراءات مستشعر الحركة.",
-  "slope.instructions":
-    "1. ضع الهاتف مسطحًا على أرض مستوية وانقر «تصفير». 2. ضعه مسطحًا على المنحدر باتجاه الميل. 3. انتظر حتى تستقر القراءة.",
-  "slope.zeroAgain": "أعد التصفير على أرض مستوية",
-  "slope.zero": "صفّر على أرض مستوية",
-  "slope.waiting": "بانتظار قراءات المستشعر…",
-  "slope.zeroFirst": "صفّر المقياس قبل القياس.",
-  "slope.gentle": "خفيف",
-  "slope.steepForSome": "شديد لبعض المستخدمين",
-  "slope.steeperThanRamp": "أشد من منحدر 1:12",
-  "slope.rampNote":
-    "المنحدرات الميسّرة لا تتجاوز عادةً 1:12 ({percent}%). قراءات الهاتف تقديرية ولا تعتمد منحدرًا.",
-  "slope.save": "احفظ كبلاغ منحدر شديد",
-  "slope.savedTitle": "تم حفظ الميل",
-  "slope.savedBody": "أُضيف الميل المقيس كبلاغ مجتمعي.",
-  "slope.saveError": "تعذّر حفظ الميل",
 
   "settings.title": "ملفك",
   "settings.language": "اللغة / Language",

@@ -2,7 +2,6 @@
 export default {
   "tab.Navigate": "Navegar",
   "tab.Report": "Reportar",
-  "tab.Slope": "Pendiente",
   "tab.Settings": "Ajustes",
   "tab.a11y": "Pestaña {name}",
 
@@ -234,24 +233,6 @@ export default {
   "list.timeUnavailable": "Hora del reporte no disponible",
   "list.unverified": " · reporte comunitario sin verificar",
   "list.deleteButton": "Eliminar reporte: {label}",
-
-  "slope.title": "Medidor de pendiente",
-  "slope.noSensor": "Este teléfono no ofrece lecturas del sensor de movimiento.",
-  "slope.instructions":
-    "1. Coloca el teléfono plano sobre suelo nivelado y toca Cero. 2. Ponlo plano sobre la rampa, en la dirección de la pendiente. 3. Espera a que la lectura se estabilice.",
-  "slope.zeroAgain": "Volver a poner a cero en suelo plano",
-  "slope.zero": "Poner a cero en suelo plano",
-  "slope.waiting": "Esperando lecturas del sensor…",
-  "slope.zeroFirst": "Pon el medidor a cero antes de medir.",
-  "slope.gentle": "Suave",
-  "slope.steepForSome": "Empinada para algunas personas",
-  "slope.steeperThanRamp": "Más empinada que una rampa 1:12",
-  "slope.rampNote":
-    "Las rampas accesibles no suelen superar 1:12 ({percent} %). Las lecturas del teléfono son estimaciones; no certifican una rampa.",
-  "slope.save": "Guardar como reporte de pendiente",
-  "slope.savedTitle": "Pendiente guardada",
-  "slope.savedBody": "La pendiente medida se añadió como reporte de la comunidad.",
-  "slope.saveError": "No se pudo guardar la pendiente",
 
   "settings.title": "Tu perfil",
   "settings.language": "Idioma / Language",
