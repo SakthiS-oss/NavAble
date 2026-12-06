@@ -4,3 +4,5 @@ __pycache__/
 node_modules/
 *.py[cod]
 .expo/
+
+mobile/.env.local

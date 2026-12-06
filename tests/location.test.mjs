@@ -24,3 +24,16 @@ test('times out and removes the native subscription',async()=>{
 test('explains disabled services without starting GPS',async()=>{
  await assert.rejects(getCurrentFix(provider({hasServicesEnabledAsync:async()=>false,watchPositionAsync:()=>assert.fail('must not watch')})),/Location Services are off/);
 });
+test('GPS has no default deadline and cancellation removes a late subscription',async()=>{
+ const originalTimer=global.setTimeout;let timers=0,removed=0,resolveWatch;
+ const controller=new AbortController();
+ try{
+  global.setTimeout=(...args)=>{timers++;return originalTimer(...args);};
+  const request=getCurrentFix(provider({watchPositionAsync:()=>new Promise(resolve=>{resolveWatch=resolve;})}),undefined,controller.signal);
+  await Promise.resolve();await Promise.resolve();
+  assert.equal(timers,0);
+  controller.abort();await assert.rejects(request,/canceled/);
+  resolveWatch({remove:()=>removed++});await Promise.resolve();
+  assert.equal(removed,1);
+ }finally{global.setTimeout=originalTimer;}
+});

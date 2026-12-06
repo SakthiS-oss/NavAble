@@ -81,6 +81,10 @@ class RecommendedRoute(BaseModel):
 def health():return {"ok":True,"photo_ai_available":bool(os.environ.get("OPENAI_API_KEY"))}
 @app.get("/places")
 def places():return read_json(PLACES,[])
+@app.get("/places/campus")
+def campus_catalog():
+    from backend.campus_places import catalog
+    return catalog()
 @app.get("/places/search")
 def place_search(q:str=Query(min_length=2,max_length=200)):
     if len(q.strip())<2:raise HTTPException(400,detail="Enter at least two characters to search.")

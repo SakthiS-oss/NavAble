@@ -231,3 +231,28 @@ Place search can return locations anywhere, but hazard-aware routes still use th
 **My location** reuses a device fix only when it is at most 30 seconds old with accuracy within 75 meters; otherwise it waits for a new fix using a GPS subscription that is removed after success or timeout. Concurrent location requests share the same acquisition. The Start section shows GPS status, accuracy, and location-specific errors. Find route uses this location flow. API requests are canceled after 15 seconds, including stalled response bodies; hazard polls and route requests cannot overlap with others of the same kind. A request timeout identifies the backend address and endpoint without including GPS coordinates. If it persists, check the phone's Expo Go local-network permission and the address in Settings. Saved preset previews do not prove that the live backend is reachable.
 
 After backend changes, restart Uvicorn (or start it with `--reload` during development). After mobile changes, reload Expo Go.
+
+### Per-computer phone backend address
+
+Create `mobile/.env.local` with `EXPO_PUBLIC_API_URL=http://YOUR_MAC_WIFI_IP:8000` to override the shared address in `mobile/config.js`. This local file is ignored by Git, so teammates can use different computers. On macOS, find the address with `ipconfig getifaddr en0`. Restart Expo after changing the override and reload Expo Go. This public variable contains only the backend URL; API secrets stay in the root `.env` on the backend.
+
+### Campus directory in MongoDB
+
+Campus destination search uses `navable.campus_places` in MongoDB. Configure it with hidden input:
+
+```sh
+.venv/bin/python scripts/setup_mongodb.py
+.venv/bin/python scripts/import_campus_places.py
+```
+
+The setup writes `MONGODB_URI` and `MONGODB_DATABASE` into the root `.env`, preserving OpenAI settings. Atlas must allow the backend computer's public IP. Restart the backend after setup. Credentials stay on the backend; the phone receives only public place records.
+
+The importer downloads real named OSM features in the campus-area bounding box and retains source IDs, aliases, coordinates, and attribution. It creates indexes on normalized aliases, token prefixes, and geographic coordinates. Re-import is idempotent; only records owned by this importer are replaced. You can re-import the checked-in snapshot without another download:
+
+```sh
+.venv/bin/python scripts/import_campus_places.py --from-file data/campus_places.json
+```
+
+`GET /places/search` checks this catalog before Photon. `GET /places/campus` supplies the directory once to the app for suggestions as you type. A real-data JSON snapshot supports search if MongoDB is unavailable. Photon remains the fallback for names absent from the directory. This is a campus-area OSM directory, not an exhaustive official UMD inventory. Some records are building centers, not verified accessible entrances. The import adds no accessibility claims. Named streets may have multiple segments.
+
+Data attribution: © OpenStreetMap contributors, ODbL 1.0; retain the source links and license metadata when redistributing the snapshot. MongoDB Community Server uses SSPL; PyMongo is Apache-2.0. Atlas is an external hosted database service with its own account terms.

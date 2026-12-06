@@ -24,7 +24,7 @@ function issueMessage(report){const labels={stairs:'a staircase',steep_slope:'a 
 function App(){
  const [capabilities,setCapabilities]=useState(defaultCapabilities('walking')),[interpretedMultipliers,setInterpretedMultipliers]=useState(null),[interpretation,setInterpretation]=useState(null),[assessing,setAssessing]=useState(false),[assessment,setAssessment]=useState(null),[photoAiAvailable,setPhotoAiAvailable]=useState(false),[reportLocation,setReportLocation]=useState(null),[clearWidth,setClearWidth]=useState(''),[pathClosed,setPathClosed]=useState(false);
  const [savedNeeds,setSavedNeeds]=useState(''),[profileReady,setProfileReady]=useState(false),[profileMessage,setProfileMessage]=useState(''),[mapOpen,setMapOpen]=useState(false);
- const fullMap=useRef(null);
+ const fullMap=useRef(null),locationAbort=useRef(null),navigationSession=useRef(0);
  const [routeElapsed,setRouteElapsed]=useState(0),[turnText,setTurnText]=useState('Follow your route');
  const preferences=useRef({}),routeGeneration=useRef(0);
  const [locating,setLocating]=useState(false),[locationError,setLocationError]=useState('');
@@ -35,19 +35,19 @@ function App(){
  useEffect(()=>{if(!loading)return;const started=Date.now();setRouteElapsed(0);const timer=setInterval(()=>setRouteElapsed(Math.floor((Date.now()-started)/1000)),1000);return()=>clearInterval(timer);},[loading]);
  useEffect(()=>{routeRef.current=route;},[route]);
  preferences.current={profile,capabilities,multipliers:interpretedMultipliers,voice,vibration,routeChoice};
- const api=(path,options={},timeout=path.startsWith('/route')?null:15000)=>requestJson(API_BASE_URL,path,options,timeout);
+ const api=(path,options={},timeout=null)=>requestJson(API_BASE_URL,path,options,timeout);
  const invalidateRoute=()=>{routeGeneration.current++;routeRef.current=null;setRoute(null);setRouteChoice('mobility');setRouteError('');if(liveState.current.navigating)endNavigation();};
  const changeCapabilities=next=>{setCapabilities(next);invalidateRoute();};
 
  const ping=async()=>{try{const health=await api('/health');setPhotoAiAvailable(!!health.photo_ai_available);setOnline(true);setApiMessage('Connected to NavAble backend');}catch{setOnline(false);setApiMessage('Backend offline. Check the API address and Wi-Fi.');}};
- const refresh=async()=>{const [placesResult,hazardsResult]=await Promise.allSettled([api('/places'),api('/hazards')]);if(placesResult.status==='fulfilled'&&Array.isArray(placesResult.value)){setPlaces(placesResult.value);setPlacesError(placesResult.value.length?'':'No campus destinations were returned by the backend.');}else setPlacesError(`Could not load campus destinations: ${placesResult.reason?.message||'unexpected response'}`);if(hazardsResult.status==='fulfilled'&&Array.isArray(hazardsResult.value)){setHazards(hazardsResult.value);hazardSnapshot.current=JSON.stringify(hazardsResult.value);}else setOnline(false);};
+ const refresh=async()=>{const [placesResult,hazardsResult]=await Promise.allSettled([api('/places/campus'),api('/hazards')]);if(placesResult.status==='fulfilled'&&Array.isArray(placesResult.value)){setPlaces(placesResult.value);setPlacesError(placesResult.value.length?'':'No campus destinations were returned by the backend.');}else setPlacesError(`Could not load campus destinations: ${placesResult.reason?.message||'unexpected response'}`);if(hazardsResult.status==='fulfilled'&&Array.isArray(hazardsResult.value)){setHazards(hazardsResult.value);hazardSnapshot.current=JSON.stringify(hazardsResult.value);}else setOnline(false);};
  const acquireLocation=()=>{
   if(locationRequest.current)return locationRequest.current;
-  setLocating(true);setLocationError('');
+  setLocating(true);setLocationError('');locationAbort.current=new AbortController();
   locationRequest.current=(async()=>{
    const permissionResult=await Location.requestForegroundPermissionsAsync();setPermission(permissionResult.status==='granted');
    if(permissionResult.status!=='granted')throw new Error('Allow location access for Expo Go in your phone settings to use My location.');
-   const pos=await getCurrentFix(Location);
+   const pos=await getCurrentFix(Location,null,locationAbort.current.signal);
    const here={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy};
    setLocation(here);return here;
   })().catch(error=>{setLocationError(error.message);throw error;}).finally(()=>{locationRequest.current=null;setLocating(false);});
@@ -65,7 +65,7 @@ function App(){
    }catch{if(active)setProfileMessage('Could not load your saved profile. Please save your needs again.');}finally{if(active)setProfileReady(true);}
    if(active)acquireLocation().catch(()=>{});
   })();
-  return()=>{active=false;routeAbort.current?.abort();watch.current?.remove();clearTimeout(gpsFixTimer.current);};
+  return()=>{active=false;navigationSession.current++;locationAbort.current?.abort();routeAbort.current?.abort();watch.current?.remove();clearTimeout(gpsFixTimer.current);};
  },[]);
  const getRoute=async(dest=destination,from=location,activeProfile=profile)=>{
   if(!dest||!from||routeBusy.current)return;
@@ -108,16 +108,14 @@ function App(){
   if(!mobilityNeeds.trim()||recommending)return;setRecommending(true);setProfileMessage('');
   const description=mobilityNeeds.trim();
   try{
-   // OpenAI interpretation can take longer than ordinary API reads. The backend
-   // OpenAI call has a 25-second timeout, so leave room for its response here.
-   const draft=await api('/capabilities/interpret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({description,profile:'walking'})},35000);
+   const draft=await api('/capabilities/interpret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({description,profile:'walking'})},null);
    const stored={...draft,description};await AsyncStorage.setItem(PROFILE_KEY,JSON.stringify(stored));
    setProfile('walking');setSavedNeeds(description);setInterpretedMultipliers(draft.multipliers);changeCapabilities(draft.capabilities);setInterpretation(stored);setProfileMessage('Profile saved on this phone. It will be used for your routes.');
   }catch(error){setProfileMessage(`Could not save profile: ${error.message}`);}finally{setRecommending(false);}
  };
  const assessPhoto=async()=>{
   if(!photo)return;setAssessing(true);setAssessment(null);
-  try{const form=new FormData();form.append('description',description);form.append('photo',{uri:photo,name:'barrier.jpg',type:'image/jpeg'});const result=await api('/report/assess',{method:'POST',body:form},45000);setAssessment(result);if(result.is_barrier){setHazardType(result.hazard_type);setSeverity(result.severity);}}
+  try{const form=new FormData();form.append('description',description);form.append('photo',{uri:photo,name:'barrier.jpg',type:'image/jpeg'});const result=await api('/report/assess',{method:'POST',body:form},null);setAssessment(result);if(result.is_barrier){setHazardType(result.hazard_type);setSeverity(result.severity);}}
   catch(error){Alert.alert('Photo assessment unavailable',error.message);}finally{setAssessing(false);}
  };
  const requestRoute=async()=>{
@@ -142,13 +140,14 @@ function App(){
   if(initialRoute?.offline_fallback){Alert.alert('Live route unavailable','This saved route is for preview only. Connect to the NavAble backend to check current hazards before navigating.');return;}
   if(!initialRoute?.steps?.length||initialRoute.profile_route?.blocked){Alert.alert('Route not ready','Choose a destination and wait for an accessible route before starting navigation.');return;}
   setStartingNavigation(true);
-  let timedOut=false, timeoutId=null, receivedLocation=false;
+  const session=++navigationSession.current;
   try{
    let permissionResult=await Location.getForegroundPermissionsAsync();
    if(permissionResult.status!=='granted')permissionResult=await Location.requestForegroundPermissionsAsync();
    if(permissionResult.status!=='granted'){setPermission(false);Alert.alert('Location permission needed','Allow NavAble to use your location while the app is open to start step-by-step navigation.');return;}
    setPermission(true);
    if(!(await Location.hasServicesEnabledAsync())){Alert.alert('Location services are off','Turn on Location Services, then try starting navigation again.');return;}
+   if(session!==navigationSession.current)return;
    setStepIndex(1);stepIndexRef.current=1;spoken.current='';setTurnText('Follow your route');setGpsLocked(false);
    const onRoute=initialRoute.profile_route?.hazards||[],onRouteIds=new Set(onRoute.map(h=>h.id));
    const avoided=(initialRoute.walking?.hazards||[]).filter(h=>!onRouteIds.has(h.id));
@@ -158,7 +157,7 @@ function App(){
    if(preferences.current.voice){Speech.stop();Speech.speak(`Navigation started. Follow the highlighted route.${reportNotice}`,{language:'en-US'});}setMapOpen(true);setNavigating(true);setApiMessage('Waiting for GPS location…');
    if(reportNotice&&preferences.current.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(()=>{});
    const watchPromise=Location.watchPositionAsync({accuracy:Location.Accuracy.High,distanceInterval:3,timeInterval:2500},pos=>{
-    const here={latitude:pos.coords.latitude,longitude:pos.coords.longitude};receivedLocation=true;clearTimeout(gpsFixTimer.current);gpsFixTimer.current=null;setLocation(here);setGpsLocked(true);
+    const here={latitude:pos.coords.latitude,longitude:pos.coords.longitude};if(session!==navigationSession.current)return;setLocation(here);setGpsLocked(true);
     const activeRoute=routeWithChoice(routeRef.current||initialRoute,preferences.current.routeChoice);
     const next=guidance(activeRoute,here,stepIndexRef.current);
     if(!next)return;
@@ -171,14 +170,13 @@ function App(){
     }
 
    });
-   watchPromise.then(subscription=>{if(timedOut)subscription.remove();}).catch(()=>{});
-   watch.current=await Promise.race([watchPromise,new Promise((_,reject)=>{timeoutId=setTimeout(()=>{timedOut=true;reject(new Error('GPS setup timed out. Check location settings and try again.'));},15000);})]);
-   clearTimeout(timeoutId);setApiMessage('Navigation started. GPS tracking is active.');
-   if(!receivedLocation)gpsFixTimer.current=setTimeout(()=>{if(!receivedLocation){watch.current?.remove();watch.current=null;setNavigating(false);setGpsLocked(false);Alert.alert('No GPS location yet','Move to an area with a clearer view of the sky, check Location Services, and try again.');}gpsFixTimer.current=null;},20000);
-  }catch(error){clearTimeout(timeoutId);clearTimeout(gpsFixTimer.current);gpsFixTimer.current=null;watch.current?.remove();watch.current=null;setNavigating(false);setGpsLocked(false);Alert.alert('Could not start navigation',error.message||'Check location permission and try again.');}
+   const subscription=await watchPromise;
+   if(session!==navigationSession.current){subscription.remove();return;}
+   watch.current=subscription;setApiMessage('Navigation started. Waiting for GPS updates if needed.');
+  }catch(error){if(session!==navigationSession.current)return;watch.current?.remove();watch.current=null;setNavigating(false);setGpsLocked(false);Alert.alert('Could not start navigation',error.message||'Check location permission and try again.');}
   finally{setStartingNavigation(false);}
  };
- const endNavigation=(keepMapOpen=false)=>{if(!keepMapOpen)setMapOpen(false);clearTimeout(gpsFixTimer.current);gpsFixTimer.current=null;watch.current?.remove();watch.current=null;setNavigating(false);setGpsLocked(false);Speech.stop();};
+ const endNavigation=(keepMapOpen=false)=>{navigationSession.current++;setStartingNavigation(false);if(!keepMapOpen)setMapOpen(false);clearTimeout(gpsFixTimer.current);gpsFixTimer.current=null;watch.current?.remove();watch.current=null;setNavigating(false);setGpsLocked(false);Speech.stop();};
  const snapPhoto=async()=>{const p=await ImagePicker.requestCameraPermissionsAsync();if(!p.granted){Alert.alert('Camera permission needed','Allow camera access to attach a hazard photo.');return;}const result=await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:.8});if(!result.canceled){setPhoto(result.assets[0].uri);setAssessment(null);if(location)setReportLocation({latitude:location.latitude,longitude:location.longitude});}};
  const submitHazard=async()=>{
   const point=reportLocation||location;
@@ -216,10 +214,11 @@ function App(){
  const navScreen=<>
   <View style={styles.row}><Text style={styles.title}>Where to?</Text><Text style={[styles.status,online?styles.good:styles.bad]}>{online?'Connected':'Offline'}</Text></View>
   {!online&&<Text style={styles.offline}>Connect to the backend to find routes.</Text>}
-  <Text style={styles.label}>Start</Text><PlaceSearch label="start" selected={originPlace||{name:'My location'}} api={api} Button={Button} styles={styles} onSelect={place=>{setOriginPlace(place);invalidateRoute();}}/>
+  <Text style={styles.label}>Start</Text><PlaceSearch places={places} label="start" selected={originPlace||{name:'My location'}} api={api} Button={Button} styles={styles} onSelect={place=>{setOriginPlace(place);invalidateRoute();}}/>
   <Pressable accessibilityRole="button" onPress={chooseCurrentLocation}><Text style={styles.link}>{locating?'Getting your location…':'Use my location'}</Text></Pressable>
+  {locating&&<Button label="Cancel location request" onPress={()=>locationAbort.current?.abort()}/>}
   {!originPlace&&!!locationError&&<Text style={styles.offline}>{locationError}</Text>}
-  <Text style={styles.label}>Destination</Text><PlaceSearch label="destination" selected={destination} api={api} Button={Button} styles={styles} onSelect={place=>{setDestination(place);invalidateRoute();}}/>
+  <Text style={styles.label}>Destination</Text><PlaceSearch places={places} label="destination" selected={destination} api={api} Button={Button} styles={styles} onSelect={place=>{setDestination(place);invalidateRoute();}}/>
   <Pressable accessibilityRole="button" accessibilityLabel="Edit saved mobility profile" onPress={()=>setTab('Settings')} style={styles.profileLink}><Text style={styles.body} numberOfLines={2}>{savedNeeds?`Your profile: ${savedNeeds}`:'Set up your mobility profile'}</Text><Text style={styles.link}>{savedNeeds?'Edit':'Add profile'}</Text></Pressable>
   <Button label={locating?'Getting location…':loading?`Finding route… ${routeElapsed}s`:'Find route'} selected disabled={!profileReady||locating||loading||recommending||startingNavigation} onPress={requestRoute} style={styles.fullButton}/>
   {!!routeError&&<Text accessibilityRole="alert" style={styles.offline}>{routeError}</Text>}

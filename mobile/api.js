@@ -1,6 +1,5 @@
-// Cancel timed-out requests, including response body reads, so polling cannot
-// leave abandoned requests competing with live route requests.
-export async function requestJson(baseUrl, path, options = {}, timeoutMs = 15000) {
+// Requests have no automatic deadline by default. Callers can cancel with a signal.
+export async function requestJson(baseUrl, path, options = {}, timeoutMs = null) {
   const controller = new AbortController();
   let timer;
   let cancelListener;

@@ -34,3 +34,7 @@ The same report is evaluated using each request's capabilities. `wheelchair_pass
 Photo AI suggests a category and severity with uncertainty; it does not certify safety or physical dimensions. Live inference and on-campus accuracy remain unvalidated. The service currently uses local JSON storage and a single-process write lock; it needs authentication, durable multi-user storage, report moderation/expiry workflows, and field validation before deployment beyond a prototype.
 
 OSMnx is MIT-licensed and NetworkX BSD-licensed. Retain upstream package notices when redistributing them. No external research code has been copied into NavAble in this change.
+
+## Named place directory
+
+`data/campus_places.json` contains 1,923 real named campus-area records from OpenStreetMap map extracts plus the existing ten NavAble destinations. Source URLs, retrieval date, extent, and ODbL attribution are retained. Import with `scripts/import_campus_places.py --from-file data/campus_places.json` into MongoDB. The bbox includes nearby off-campus locations; this is not a complete official UMD directory. Features represented only by incomplete relation geometry were skipped. Polygon locations use an interior representative point and ways use a midpoint; these are search coordinates, not verified entrances or accessible connections. This directory does not add barrier or accessibility observations.

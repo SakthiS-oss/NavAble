@@ -24,7 +24,7 @@ class RouteSearchTests(unittest.TestCase):
         search._CACHE.clear()
         search._LAST_REQUEST = 0
         payload = {'features': [{'properties': {'name': 'New Building', 'osm_id': 123, 'osm_type': 'W'}, 'geometry': {'coordinates': [-76.94469, 38.98819]}}]}
-        with patch('backend.search.urlopen', return_value=io.BytesIO(json.dumps(payload).encode())) as request:
+        with patch('backend.search.local_search',return_value=[]),patch('backend.search.urlopen', return_value=io.BytesIO(json.dumps(payload).encode())) as request:
             result = place_search('New Building')
             self.assertEqual(result, place_search('new building'))
             request.assert_called_once()
@@ -34,7 +34,7 @@ class RouteSearchTests(unittest.TestCase):
     def test_duplicate_osm_results_are_removed(self):
         search._CACHE.clear();search._LAST_REQUEST=0
         feature={'properties':{'name':'McKeldin Mall','osm_type':'W','osm_id':66574557},'geometry':{'coordinates':[-76.9418577,38.9859938]}}
-        with patch('backend.search.urlopen',return_value=io.BytesIO(json.dumps({'features':[feature,feature]}).encode())):
+        with patch('backend.search.local_search',return_value=[]),patch('backend.search.urlopen',return_value=io.BytesIO(json.dumps({'features':[feature,feature]}).encode())):
             result=place_search('McKeldin Mall')
         self.assertEqual(len(result),1)
 

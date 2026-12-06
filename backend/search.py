@@ -1,4 +1,5 @@
 """Explicit place searches via Photon, with bounded caching and request rate."""
+from backend.campus_places import local_search
 from collections import OrderedDict
 import json
 import os
@@ -19,6 +20,8 @@ class SearchRateLimited(Exception):
 def search_places(query):
     global _LAST_REQUEST
     query = query.strip()
+    local=local_search(query)
+    if local:return local
     key = query.casefold()
     # Protect only the cache and rate-limit bookkeeping. Never hold this lock
     # across the upstream request: a slow geocoder must not block other searches.
