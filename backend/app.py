@@ -336,7 +336,7 @@ def personalized_route(body: PersonalizedRoute):
             str(h.get("id"))
             for route in (result["walking"], result["profile_route"])
             for h in route["hazards"]
-            if h.get("id")
+            if h.get("id") and not h.get("implicit")
         }
         result["hazard_avoiding_route"] = None
         result["hazard_avoiding_message"] = ""

@@ -15,6 +15,14 @@ from shapely.ops import substring
 
 from backend.capabilities import profile_with_capabilities
 from backend.graph import GRAPH_FILE, ROOT, _active, steps
+from backend.overlay import endpoint_overlay
+from backend.profiles import (
+    incline_grade,
+    report_confidences,
+    routing_cost,
+    segment_speed,
+    soft_hazard_cost,
+)
 from backend.spatial import TO_WGS, spatial_index
 
 GRADE_FILE = ROOT / "data" / "path_grades.json"
@@ -71,11 +79,12 @@ def edge_decision(data, grade, hazards, profile, reverse=False):
     penalty = 0.0
     reasons = []
     unknown = []
+    grade = incline_grade(data) or grade
     if "steps" in _tag(data.get("highway")):
         if caps["stairs"] == "block":
             reasons.append("Mapped stairs conflict with your stair preference")
         elif caps["stairs"] == "avoid":
-            penalty += 250
+            penalty += routing_cost(1, multipliers.get("stairs", 0), 1)
     if grade:
         up = grade["max_downhill_pct"] if reverse else grade["max_uphill_pct"]
         down = grade["max_uphill_pct"] if reverse else grade["max_downhill_pct"]
@@ -98,18 +107,29 @@ def edge_decision(data, grade, hazards, profile, reverse=False):
             reasons.append("Mapped width is below your required width")
     rough = bool(
         _tag(data.get("surface"))
-        & {"gravel", "ground", "dirt", "sand", "cobblestone", "unpaved"}
+        & {
+            "gravel",
+            "ground",
+            "dirt",
+            "sand",
+            "cobblestone",
+            "unpaved",
+            "grass",
+            "sett",
+        }
     )
     if rough:
         if caps["rough_surface"] == "block":
             reasons.append("Mapped rough surface conflicts with your preference")
         elif caps["rough_surface"] == "avoid":
-            penalty += 200
+            penalty += routing_cost(1, multipliers.get("rough_surface", 0), 1)
     if not data.get("surface"):
         unknown.append("surface")
     if not data.get("accessibility_assessed"):
         unknown.append("overall accessibility")
     for report in hazards:
+        if report.get("implicit"):
+            continue  # Mapped facts are evaluated above, once.
         kind = report["hazard_type"]
         weight = multipliers.get(kind, 0)
         # Physical closure applies to everybody. Device labels do not.
@@ -120,8 +140,6 @@ def edge_decision(data, grade, hazards, profile, reverse=False):
             reasons.append(
                 f"Reported {kind.replace('_', ' ')} conflicts with your preferences"
             )
-        elif isinstance(weight, (int, float)):
-            penalty += max(1, min(5, report.get("severity", 1))) * weight * 40
         if (
             caps["min_width_m"] is not None
             and report.get("clear_width_m") is not None
@@ -135,6 +153,7 @@ def edge_decision(data, grade, hazards, profile, reverse=False):
             reasons.append(
                 "Reported slope has no verified travel direction; avoided with your slope limits"
             )
+    penalty += soft_hazard_cost(hazards, multipliers)
     if caps["unknown_policy"] == "exclude" and unknown:
         reasons.append("Unassessed path excluded by your uncertainty preference")
     return penalty, reasons, unknown
@@ -172,6 +191,42 @@ def _categories(reasons, force_avoid):
     return result
 
 
+def _mapped_barriers(entry):
+    _, _, _, ident, data, line = entry
+    kinds = []
+    if "steps" in _tag(data.get("highway")):
+        kinds.append(("stairs", "Mapped stairs"))
+    if _tag(data.get("surface")) & {
+        "gravel",
+        "ground",
+        "dirt",
+        "sand",
+        "cobblestone",
+        "unpaved",
+        "grass",
+        "sett",
+    }:
+        kinds.append(("rough_surface", "Mapped surface: " + str(data.get("surface"))))
+    if not kinds:
+        return []
+    point = line.interpolate(0.5, normalized=True)
+    lon, lat = TO_WGS.transform(point.x, point.y)
+    return [
+        {
+            "id": f"osm:{ident}:{kind}",
+            "lat": lat,
+            "lon": lon,
+            "hazard_type": kind,
+            "severity": 1,
+            "implicit": True,
+            "source": "OpenStreetMap",
+            "confidence": 1.0,
+            "description": label,
+        }
+        for kind, label in kinds
+    ]
+
+
 def _section(
     entry, grade, attached, profile, avoid_ids, left, right, a, b, points=None
 ):
@@ -182,6 +237,7 @@ def _section(
         if len(xy) == 1:
             xy *= 2
         points = [[lat, lon] for lon, lat in (TO_WGS.transform(x, y) for x, y in xy)]
+    grade = incline_grade(data) or grade
     length = max(0, right - left)
     result = []
     for reverse, x, y, shape in [
@@ -196,7 +252,9 @@ def _section(
         force = length >= 1e-6 and any(str(h.get("id")) in avoid_ids for h in attached)
         attrs = {
             "length": length,
-            "cost": length + penalty,
+            "cost": length * profile["speed"] / segment_speed(profile, grade, reverse)
+            + penalty,
+            "seconds": length / segment_speed(profile, grade, reverse),
             "points": shape,
             "data": data,
             "reports": attached if length >= 1e-6 else [],
@@ -242,7 +300,7 @@ def _base_networks(graph, profile, serialized_reports, grade_records, avoid_ids)
             grade = grade_records.get(ident)
             if grade is None and "max_uphill_pct" in data:
                 grade = data
-            attached = reports_by_edge.get(ident, [])
+            attached = reports_by_edge.get(ident, []) + _mapped_barriers(entry)
             sections = _section(
                 entry,
                 grade,
@@ -283,16 +341,17 @@ def plan(
     grade_records, provenance = (
         grades() if grade_data is None else (grade_data, {"status": "test_fixture"})
     )
+    reports = report_confidences(reports)
     serialized_reports = json.dumps(reports, sort_keys=True)
     base, base_walking, base_excluded, details, reports_by_edge, unassigned = (
         _base_networks(
             graph, profile, serialized_reports, grade_records, avoid_report_ids
         )
     )
-    # Copies isolate requests; costs/geometry are reused. Only the two endpoint
-    # edges are replaced. Preserve parallel edges rather than dropping alternatives.
-    H = base.copy()
-    walking = base_walking.copy()
+    # Read-only adjacency overlays isolate the two virtual endpoint edge splits.
+    # Cached graph topology and parallel edges remain immutable.
+    H = nx.MultiDiGraph()
+    walking = nx.MultiDiGraph()
     excluded = base_excluded.copy()
     cuts = {}
     endpoint_entries = {source[3]: source, target[3]: target}
@@ -303,9 +362,6 @@ def plan(
         u, v, _k, _, _data, line = entry
         grade, attached, old_sections = details[ident]
         for x, y, key, attrs, reasons in old_sections:
-            walking.remove_edge(x, y, key)
-            if H.has_edge(x, y, key):
-                H.remove_edge(x, y, key)
             excluded.subtract(reasons)
         positions = sorted([(0, u), *positions, (line.length, v)], key=lambda p: p[0])
         for (left, a), (right, b) in itertools.pairwise(positions):
@@ -317,6 +373,8 @@ def plan(
                     entry, grade, attached, profile, avoid_report_ids, left, right, a, b
                 ),
             )
+    H = endpoint_overlay(base, H, set(cuts))
+    walking = endpoint_overlay(base_walking, walking, set(cuts))
     excluded = +excluded
 
     def extract(network, weight):
@@ -336,6 +394,7 @@ def plan(
             }
         points = []
         length = 0
+        seconds = 0
         hazards = {}
         unknown_ids = set()
         edge_info = {}
@@ -345,6 +404,7 @@ def plan(
             e = min(network[a][b].values(), key=lambda attrs: attrs[weight])
             ps = e["points"]
             length += e["length"]
+            seconds += e["seconds"]
             points.extend([point[:] for point in (ps[1:] if points else ps)])
             for h in e["reports"]:
                 hazards[h["id"]] = h
@@ -370,7 +430,7 @@ def plan(
                     ]
                     if g
                     else None,
-                    "status": "terrain_estimate" if g else "unknown",
+                    "status": g.get("status", "terrain_estimate") if g else "unknown",
                 }
             )
         directions = steps(
@@ -385,7 +445,7 @@ def plan(
         return {
             "points": points,
             "length_m": round(length, 1),
-            "minutes": round(length / profile["speed"] / 60, 1),
+            "minutes": round(seconds / 60, 1),
             "hazards": deepcopy(list(hazards.values())),
             "blocked": False,
             "steps": directions,
@@ -396,6 +456,16 @@ def plan(
 
     selected = extract(H, "cost")
     baseline = extract(walking, "length")
+    fallback = (
+        {
+            **deepcopy(baseline),
+            "blocked": True,
+            "steps": [],
+            "message": "Reference only: this path violates one or more selected constraints.",
+        }
+        if selected["blocked"] and baseline["points"]
+        else None
+    )
     endpoint_issues = []
     if selected["blocked"]:
         for label, entry in [("Start", source), ("Destination", target)]:
@@ -439,6 +509,7 @@ def plan(
     )
     return {
         "walking": baseline,
+        "fallback_route": fallback,
         "profile_route": selected,
         "hazards_avoided": avoided,
         "extra_minutes": round(max(0, selected["minutes"] - baseline["minutes"]), 1),

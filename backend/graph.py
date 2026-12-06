@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import json
 from collections import OrderedDict
 from datetime import UTC, datetime
 from math import atan2, cos, degrees, radians, sin, sqrt
@@ -12,7 +13,11 @@ from threading import RLock
 import networkx as nx
 import osmnx as ox
 
-from backend.profiles import HAZARD_MULTIPLIER
+from backend.profiles import (
+    HAZARD_MULTIPLIER,
+    report_confidences,
+    soft_hazard_cost,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH_FILE = ROOT / "data" / "umd_walk.graphml"
@@ -143,7 +148,7 @@ def snap_hazards(G, hazards):
     index = spatial_index(G)
     if not index.entries:
         return []
-    for h in hazards:
+    for h in report_confidences(hazards):
         if not _active(h):
             continue
         point = Point(TO_METERS.transform(float(h["lon"]), float(h["lat"])))
@@ -193,7 +198,24 @@ def _weight(G, u, v, data, profile, hazards, key=None):
         else hazard_index(hazards)
     )
     attached = indexed.get(frozenset((u, v)), [])
-    return edge_cost({"length": data.get("length", 0), "hazards": attached}, profile)
+    facts = []
+    tags = lambda value: set(value) if isinstance(value, list) else {value}
+    if "steps" in tags(data.get("highway")):
+        facts.append({"hazard_type": "stairs", "severity": 1, "confidence": 1})
+    if tags(data.get("surface")) & {
+        "gravel",
+        "dirt",
+        "grass",
+        "sett",
+        "cobblestone",
+        "sand",
+        "ground",
+        "unpaved",
+    }:
+        facts.append({"hazard_type": "rough_surface", "severity": 1, "confidence": 1})
+    return edge_cost(
+        {"length": data.get("length", 0), "hazards": [*attached, *facts]}, profile
+    )
 
 
 def edge_cost(edge, profile):
@@ -201,11 +223,9 @@ def edge_cost(edge, profile):
     cost = float(edge.get("length", 0))
     for h in edge.get("hazards", []):
         mult = profile["multipliers"].get(h["hazard_type"], 0)
-        if mult == "block" and not h.get("wheelchair_passable", False):
-            return BLOCK_COST
-        if isinstance(mult, (int, float)):
-            cost += float(h.get("severity", 1)) * mult * HAZARD_COST_METERS
-    return cost
+        if h.get("path_closed") or mult == "block":
+            return float("inf")
+    return cost + soft_hazard_cost(edge.get("hazards", []), profile["multipliers"])
 
 
 def _edge_data(G, u, v, key=None):
@@ -221,19 +241,8 @@ def _edge_data(G, u, v, key=None):
 
 def _route_graph(G, profile, hazards, avoid_blocks=False):
     profile_key = tuple(sorted(profile["multipliers"].items()))
-    hazard_key = tuple(
-        sorted(
-            (
-                str(h.get("id", "")),
-                str(h.get("hazard_type", "")),
-                float(h.get("severity", 1)),
-                bool(h.get("wheelchair_passable", False)),
-                tuple(str(node) for node in (h.get("_edge") or ())),
-            )
-            for h in hazards
-        )
-    )
-    cache_key = (id(G), profile_key, hazard_key, avoid_blocks)
+    hazard_key = json.dumps(hazards, sort_keys=True, default=str)
+    cache_key = (G, profile_key, hazard_key, avoid_blocks)
     with _ROUTE_GRAPH_CACHE_LOCK:
         H = _ROUTE_GRAPH_CACHE.get(cache_key)
         if H is not None:
@@ -249,8 +258,10 @@ def _route_graph(G, profile, hazards, avoid_blocks=False):
         indexed = hazard_index(hazards)
         for u, v, key, data in edges:
             cost = _weight(G, u, v, data, profile, indexed, key)
-            if avoid_blocks and cost >= BLOCK_COST:
+            if avoid_blocks and cost == float("inf"):
                 continue
+            if cost == float("inf"):
+                cost = BLOCK_COST
             length = float(data.get("length", 0))
             directions = ((u, v), (v, u)) if not G.is_directed() else ((u, v),)
             for a, b in directions:
@@ -273,19 +284,8 @@ def _profile_tree(G, target, profile, hazards):
     if all(value == 0 for value in profile["multipliers"].values()):
         hazards = []
     profile_key = tuple(sorted(profile["multipliers"].items()))
-    hazard_key = tuple(
-        sorted(
-            (
-                str(h.get("id", "")),
-                str(h.get("hazard_type", "")),
-                float(h.get("severity", 1)),
-                bool(h.get("wheelchair_passable", False)),
-                tuple(str(node) for node in (h.get("_edge") or ())),
-            )
-            for h in hazards
-        )
-    )
-    key = (id(G), target, profile_key, hazard_key)
+    hazard_key = json.dumps(hazards, sort_keys=True, default=str)
+    key = (G, target, profile_key, hazard_key)
     with _ROUTE_GRAPH_CACHE_LOCK:
         parent = _PROFILE_TREE_CACHE.get(key)
         if parent is not None:
@@ -327,17 +327,16 @@ def warm_walking_routes(places):
 def _route_nodes(G, start, end, profile, hazards, avoid_blocks=False):
     is_walking = all(value == 0 for value in profile["multipliers"].values())
     route_hazards = [] if is_walking else hazards
-    H = _route_graph(G, profile, route_hazards, avoid_blocks)
+    H = _route_graph(G, profile, route_hazards, avoid_blocks=True)
     try:
         origin = nearest_node(G, *start)
         target = nearest_node(G, *end)
-        parents = _profile_tree(G, target, profile, route_hazards)
-        nodes = [origin]
-        while nodes[-1] != target:
-            next_node = parents.get(nodes[-1])
-            if next_node is None or len(nodes) > len(G):
-                return [], 0, False, {}
-            nodes.append(next_node)
+        try:
+            nodes = nx.shortest_path(H, origin, target, weight="cost")
+        except (nx.NetworkXNoPath, nx.NodeNotFound):
+            # Compatibility reference fallback is explicitly marked blocked below.
+            H = _route_graph(G, profile, route_hazards, avoid_blocks=False)
+            nodes = nx.shortest_path(H, origin, target, weight="cost")
     except (nx.NetworkXNoPath, nx.NodeNotFound):
         return [], 0, False, {}
     length = sum(float(H[a][b]["length"]) for a, b in itertools.pairwise(nodes))

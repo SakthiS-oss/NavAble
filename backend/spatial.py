@@ -70,6 +70,18 @@ def spatial_index(graph):
     )
     for a, b, key, data in edges:
         u, v = sorted((a, b))
+        data = dict(data)
+        # Raw geometry plus OSMnx's reversal flag establishes the OSM way direction.
+        raw = data.get("geometry")
+        reversed_way = data.get("reversed")
+        if raw is not None and isinstance(reversed_way, bool):
+            first = raw.coords[0]
+            aligned = (
+                abs(first[0] - graph.nodes[u]["x"])
+                + abs(first[1] - graph.nodes[u]["y"])
+                < 1e-7
+            )
+            data["_incline_sign"] = (-1 if reversed_way else 1) * (1 if aligned else -1)
         points = _edge_points(graph, u, v, data)
         line = LineString([TO_METERS.transform(lon, lat) for lat, lon in points])
         if line.length:

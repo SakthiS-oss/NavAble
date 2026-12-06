@@ -395,3 +395,210 @@ def recommend_profile_openai(description):
         "explanation": explanation,
         "interpreter": "OpenAI",
     }
+
+
+# Heuristics for route preference costs, not probabilities or accessibility certification.
+HAZARD_COST_METERS = HAZARD_MULTIPLIER
+HAZARD_HALF_LIFE_DAYS = {
+    "stairs": 90,
+    "steep_slope": 90,
+    "rough_surface": 30,
+    "construction": 14,
+    "narrow_path": 30,
+    "no_curb_cut": 90,
+    "heavy_door": 30,
+    "broken_elevator": 14,
+    "other": 14,
+}
+
+
+def routing_cost(severity, multiplier, confidence):
+    """Personal barrier cost expressed in equivalent travel meters.
+
+    Component                       Rule
+    ------------------------------  --------------------------------------------
+    Soft report cost                severity * multiplier * 40 m * confidence
+    Single unconfirmed report       0.6 confidence before age decay
+    Independent trusted confirmation +0.2 each, up to 0.95, within 15 m / 30 days
+    Unidentified/duplicate reporter  no corroboration boost
+    Confidence decay                2 ** (-age_days / per-type half-life)
+    stairs / slope / missing curb   90 days
+    construction / elevator / other 14 days
+    rough surface / width / door    30 days
+    Missing report timestamp        no invented age; expose age_unknown
+    Hard 'block' / physical closure  edge excluded regardless of confidence
+    Mapped implicit observations    confidence 1 for weighting, not verified safety
+    Uphill speed estimate           base / (1 + uphill_pct/10), floor 25% of base
+
+    Confidence is a conservative prioritization heuristic, not a calibrated
+    probability. A reporter_verified identity must come from a trusted import;
+    public reports cannot assert it. Anonymous reports never corroborate each
+    other. Confidence is evaluated hourly so cached costs age predictably.
+    """
+    if multiplier == "block":
+        return float("inf")
+    return (
+        max(1, min(5, float(severity)))
+        * max(0, float(multiplier))
+        * HAZARD_COST_METERS
+        * confidence
+    )
+
+
+def report_confidences(reports, now=None):
+    """Annotate report copies using bounded spatial buckets and trusted identities."""
+    from datetime import UTC, datetime
+    from math import floor, hypot
+
+    from backend.spatial import TO_METERS
+
+    now = now or datetime.now(UTC)
+    as_of = now.replace(minute=0, second=0, microsecond=0)
+
+    def date(value):
+        try:
+            parsed = datetime.fromisoformat(str(value))
+            return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
+        except (ValueError, TypeError):
+            return None
+
+    buckets = {}
+    positions = []
+    dates = []
+    for report in reports:
+        x, y = TO_METERS.transform(float(report["lon"]), float(report["lat"]))
+        positions.append((x, y))
+        dates.append(date(report.get("reported_at")))
+        if report.get("reporter_verified") is True and report.get("reporter_id"):
+            key = (report["hazard_type"], floor(x / 15), floor(y / 15))
+            buckets.setdefault(key, []).append(len(positions) - 1)
+    result = []
+    for i, report in enumerate(reports):
+        x, y = positions[i]
+        contributors = set()
+        own = (
+            report.get("reporter_id")
+            if report.get("reporter_verified") is True
+            else None
+        )
+        if own is not None:
+            own = str(own)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for j in buckets.get(
+                    (report["hazard_type"], floor(x / 15) + dx, floor(y / 15) + dy), []
+                ):
+                    other = reports[j]
+                    when = dates[j]
+                    if (
+                        when
+                        and 0 <= (now - when).total_seconds() <= 30 * 86400
+                        and hypot(x - positions[j][0], y - positions[j][1]) <= 15
+                    ):
+                        ident = str(other["reporter_id"])
+                        if ident != own:
+                            contributors.add(ident)
+        when = dates[i]
+        age_unknown = when is None or when > now
+        age = 0 if age_unknown else max(0, (as_of - when).total_seconds() / 86400)
+        confidence = min(0.95, 0.6 + 0.2 * len(contributors)) * 2 ** (
+            -age / HAZARD_HALF_LIFE_DAYS.get(report["hazard_type"], 14)
+        )
+        result.append(
+            {
+                **report,
+                "confidence": round(confidence, 6),
+                "confirmations": len(contributors),
+                "confidence_as_of": as_of.isoformat(),
+                "age_unknown": age_unknown,
+            }
+        )
+    return result
+
+
+def incline_grade(data):
+    """Use signed OSM percentages only when their orientation is established.
+
+    An unsigned-direction mapped incline remains conservative in both directions.
+    'up'/'down', angles and mixed simplified values are not guessed as percentages.
+    """
+    value = data.get("incline")
+    if isinstance(value, (list, tuple)):
+        return None
+    match = re.fullmatch(r"\s*([+-]?\d+(?:\.\d+)?)\s*%?\s*", str(value))
+    if not match:
+        return None
+    percent = float(match[1])
+    if not isfinite(percent) or abs(percent) > 100:
+        return None
+    sign = data.get("_incline_sign")
+    if sign is None:
+        return {
+            "max_uphill_pct": abs(percent),
+            "max_downhill_pct": abs(percent),
+            "status": "mapped_incline_direction_unknown",
+        }
+    percent *= sign
+    return {
+        "max_uphill_pct": max(0, percent),
+        "max_downhill_pct": max(0, -percent),
+        "net_grade_pct": percent,
+        "status": "mapped_incline",
+    }
+
+
+def segment_speed(profile, grade, reverse=False):
+    """Heuristic uphill ETA adjustment. TODO: surveyed grade where unavailable."""
+    if not grade:
+        return profile["speed"]
+    if "net_grade_pct" in grade:
+        up = max(0, grade["net_grade_pct"] * (-1 if reverse else 1))
+    else:
+        up = grade["max_downhill_pct" if reverse else "max_uphill_pct"]
+    return max(profile["speed"] * 0.25, profile["speed"] / (1 + up / 10))
+
+
+def soft_hazard_cost(reports, multipliers):
+    """Nearby duplicate observations of one condition contribute a cost once.
+
+    Greedy groups have a fixed anchor, so a chain of reports cannot merge an
+    entire street into one obstacle. Use the largest aged cost in a group.
+    """
+    from math import hypot
+
+    from backend.spatial import TO_METERS
+
+    groups = []
+    for report in sorted(reports, key=lambda h: str(h.get("id", ""))):
+        weight = multipliers.get(report["hazard_type"], 0)
+        if (
+            report.get("implicit")
+            or weight == "block"
+            or weight == 0
+            or not isinstance(weight, (int, float))
+        ):
+            continue
+        value = routing_cost(
+            report.get("severity", 1), weight, report.get("confidence", 0.6)
+        )
+        point = (
+            TO_METERS.transform(report["lon"], report["lat"])
+            if "lon" in report and "lat" in report
+            else None
+        )
+        group = next(
+            (
+                g
+                for g in groups
+                if point
+                and g[0] == report["hazard_type"]
+                and g[1]
+                and hypot(point[0] - g[1][0], point[1] - g[1][1]) <= 15
+            ),
+            None,
+        )
+        if group is None:
+            groups.append([report["hazard_type"], point, value])
+        else:
+            group[2] = max(group[2], value)
+    return sum(g[2] for g in groups)
