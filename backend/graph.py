@@ -503,10 +503,12 @@ def steps(route_data):
     return out
 
 
-def compare(G, start, end, profile):
+def compare(G, start, end, profile, max_alternatives=3):
     from backend.routing import plan
 
-    return plan(G, start, end, profile, _read_hazards())
+    return plan(
+        G, start, end, profile, _read_hazards(), max_alternatives=max_alternatives
+    )
 
 
 def _read_hazards():

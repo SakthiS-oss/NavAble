@@ -13,6 +13,7 @@ from threading import RLock
 import networkx as nx
 from shapely.ops import substring
 
+from backend.alternatives import diverse_paths
 from backend.capabilities import profile_with_capabilities
 from backend.graph import GRAPH_FILE, ROOT, _active, steps
 from backend.overlay import endpoint_overlay
@@ -323,7 +324,14 @@ def _base_networks(graph, profile, serialized_reports, grade_records, avoid_ids)
 
 
 def plan(
-    graph, start, end, profile, reports=None, grade_data=None, avoid_report_ids=None
+    graph,
+    start,
+    end,
+    profile,
+    reports=None,
+    grade_data=None,
+    avoid_report_ids=None,
+    max_alternatives=1,
 ):
     profile = profile_with_capabilities(profile, profile.get("capabilities"))
     index = spatial_index(graph)
@@ -377,9 +385,12 @@ def plan(
     walking = endpoint_overlay(base_walking, walking, set(cuts))
     excluded = +excluded
 
-    def extract(network, weight):
+    def extract(network, weight, nodes=None):
         try:
-            nodes = nx.shortest_path(network, "origin", "destination", weight=weight)
+            if nodes is None:
+                nodes = nx.shortest_path(
+                    network, "origin", "destination", weight=weight
+                )
         except (nx.NetworkXNoPath, nx.NodeNotFound):
             return {
                 "points": [],
@@ -395,6 +406,7 @@ def plan(
         points = []
         length = 0
         seconds = 0
+        total_cost = 0
         hazards = {}
         unknown_ids = set()
         edge_info = {}
@@ -405,6 +417,7 @@ def plan(
             ps = e["points"]
             length += e["length"]
             seconds += e["seconds"]
+            total_cost += e["cost"]
             points.extend([point[:] for point in (ps[1:] if points else ps)])
             for h in e["reports"]:
                 hazards[h["id"]] = h
@@ -452,6 +465,7 @@ def plan(
             "unknown_segments": len(unknown_ids),
             "terrain_profile": terrain,
             "assessment": "partially_assessed" if unknown_ids else "mapped_evidence",
+            "cost": round(total_cost, 3),
         }
 
     selected = extract(H, "cost")
@@ -466,6 +480,19 @@ def plan(
         if selected["blocked"] and baseline["points"]
         else None
     )
+    alternatives = []
+    for nodes in diverse_paths(H, max_alternatives):
+        option = extract(H, "cost", nodes)
+        option_ids = {h["id"] for h in option["hazards"]}
+        bypassed = [h for h in baseline["hazards"] if h["id"] not in option_ids]
+        kinds = sorted({h["hazard_type"].replace("_", " ") for h in bypassed})
+        extra = round(max(0, option["minutes"] - baseline["minutes"]), 1)
+        option["reason"] = (
+            ("Avoids " + ", ".join(kinds))
+            if kinds
+            else "Matches your known route constraints"
+        ) + f"; +{extra:g} min versus shortest walking route."
+        alternatives.append(option)
     endpoint_issues = []
     if selected["blocked"]:
         for label, entry in [("Start", source), ("Destination", target)]:
@@ -509,6 +536,8 @@ def plan(
     )
     return {
         "walking": baseline,
+        "alternatives": alternatives,
+        "alternatives_note": f"Found {len(alternatives)} sufficiently different route(s) in a bounded search; unassessed conditions remain.",
         "fallback_route": fallback,
         "profile_route": selected,
         "hazards_avoided": avoided,

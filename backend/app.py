@@ -296,6 +296,7 @@ class PersonalizedRoute(BaseModel):
     profile: str = "walking"
     capabilities: Capabilities
     compact: bool = False
+    max_alternatives: int = Field(default=3, ge=1, le=3)
     multipliers: dict | None = None
 
 
@@ -331,7 +332,9 @@ def personalized_route(body: PersonalizedRoute):
         graph = load_graph()
         start = resolve(body.start)
         end = resolve(body.end)
-        result = plan_personalized_route(graph, start, end, profile, reports)
+        result = plan_personalized_route(
+            graph, start, end, profile, reports, max_alternatives=body.max_alternatives
+        )
         issue_ids = {
             str(h.get("id"))
             for route in (result["walking"], result["profile_route"])
@@ -374,6 +377,10 @@ def personalized_route(body: PersonalizedRoute):
                     for k, v in result["hazard_avoiding_route"].items()
                     if k not in ("terrain_profile",)
                 }
+            result["alternatives"] = [
+                {k: v for k, v in option.items() if k != "terrain_profile"}
+                for option in result["alternatives"]
+            ]
             result.pop("grade_source", None)
             result.pop("excluded_reasons", None)
         return result
