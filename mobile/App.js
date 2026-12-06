@@ -15,6 +15,7 @@ import {LANGUAGES,words,localizedDirection} from './voiceLanguage';
 import {guidance} from './guidance';
 import {remainingTrip} from './trip';
 import {defaultCapabilities} from './CapabilitiesEditor';
+import shouldReroute from './reroute.cjs';
 
 const COLORS={ink:'#122a36',muted:'#617780',green:'#087f5b',red:'#cf4b43',blue:'#355fda',bg:'#f3f7f5',line:'#dbe5e0',amber:'#a45b00'};
 const TYPES=[['stairs','🪜'],['steep_slope','↗️'],['rough_surface','🪨'],['construction','🚧'],['narrow_path','↔️'],['no_curb_cut','♿'],['heavy_door','🚪'],['broken_elevator','🛗'],['other','⚠️']];
@@ -184,9 +185,10 @@ function App(){
     if(next.offRoute){
      tracking.current.offRoute++;
      setTrackingMessage('Checking your position against the route…');
-     if(tracking.current.offRoute>=3){
+     if(tracking.current.offRoute>=2){
       setTurnText('Off route. Updating directions…');setTrackingMessage('You are away from the mapped route.');
-      if(Date.now()-tracking.current.lastReroute>15000&&liveState.current.destination){tracking.current.lastReroute=Date.now();if(preferences.current.voice){Speech.stop();Speech.speak('You are off route. Updating directions.',{language:'en-US'});}getRoute(liveState.current.destination,here);}
+      const now=Date.now();
+      if(shouldReroute(tracking.current.offRoute,tracking.current.lastReroute,now,routeBusy.current,!!liveState.current.destination)){tracking.current.lastReroute=now;if(preferences.current.voice){Speech.stop();Speech.speak('You are off route. Updating directions.',{language:'en-US'});}getRoute(liveState.current.destination,here);}
      }
      return;
     }

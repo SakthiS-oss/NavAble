@@ -58,6 +58,22 @@ def _edge_points(G,u,v,data):
         return pts
     return [(float(G.nodes[u]["y"]),float(G.nodes[u]["x"])),(float(G.nodes[v]["y"]),float(G.nodes[v]["x"]))]
 
+def _along_polyline_distance(lat,lon,points,edge_length):
+    """Distance along an edge to the closest projection of a report point."""
+    if len(points)<2:return 0.0
+    lat0=float(lat);px,py=_xy(float(lat),float(lon),lat0);segments=[];total_geometry=0.0
+    for a,b in zip(points,points[1:]):
+        ax,ay=_xy(a[0],a[1],lat0);bx,by=_xy(b[0],b[1],lat0)
+        dx,dy=bx-ax,by-ay;length=sqrt(dx*dx+dy*dy)
+        segments.append((ax,ay,dx,dy,length,total_geometry));total_geometry+=length
+    best=(float("inf"),0.0)
+    for ax,ay,dx,dy,length,offset in segments:
+        t=max(0.0,min(1.0,((px-ax)*dx+(py-ay)*dy)/(length*length or 1.0)))
+        distance=sqrt((px-(ax+t*dx))**2+(py-(ay+t*dy))**2)
+        if distance<best[0]:best=(distance,offset+t*length)
+    if total_geometry<=0:return 0.0
+    return float(edge_length)*best[1]/total_geometry
+
 def _active(h):
     exp=h.get("expires_at")
     if not exp: return True
@@ -240,10 +256,12 @@ def steps(route_data):
         elif last_b is None:
             instruction="Continue"+(f" on {name}" if name else " straight")
             out.append({"instruction":instruction,"distance_m":0,"lat":last_loc[0],"lon":last_loc[1]})
+        edge_length=float(edge_info.get("length",haversine(*geometry[0],*geometry[-1])))
         for h in hazard_edges.get(frozenset((u,v)),[]):
             kind=h["hazard_type"].replace("_"," ").title()
-            out.append({"instruction":f"{kind} ahead in about 20 m","distance_m":20,"lat":h["lat"],"lon":h["lon"],"hazard_id":h["id"]})
-        accum+=float(edge_info.get("length",haversine(*geometry[0],*geometry[-1])))
+            along=_along_polyline_distance(h["lat"],h["lon"],geometry,edge_length)
+            out.append({"instruction":f"{kind} ahead in about {round(along)} m","distance_m":round(along,1),"lat":h["lat"],"lon":h["lon"],"hazard_id":h["id"]})
+        accum+=edge_length
         last_b=bearing;last_loc=geometry[-1];previous_name=name
     out.append({"instruction":"You have arrived","distance_m":round(accum,1),"lat":pts[-1][0],"lon":pts[-1][1]})
     return out

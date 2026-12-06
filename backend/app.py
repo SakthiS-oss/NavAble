@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 import os
 import math
 import logging
+import hmac
+import tempfile
 from time import monotonic
 from dotenv import load_dotenv
 from pathlib import Path
@@ -11,7 +13,7 @@ from threading import RLock
 from backend.capabilities import Capabilities, CapabilitiesInterpretationError, profile_with_capabilities, interpret_capabilities, interpret_capabilities_openai
 from backend.photo_assessment import assess, normalized_photo, lookup, AssessmentUnavailable
 from typing import Optional
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Query
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Query, Header, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
@@ -27,7 +29,7 @@ load_dotenv(ROOT/".env",override=False)
 DATA=ROOT/"data"; HAZARDS=DATA/"hazards.json"; PLACES=DATA/"places.json"; SEED=DATA/"hazards_seed.json"
 _REPORT_LOCK=RLock()
 app=FastAPI(title="NavAble API",version="1.0.0")
-app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
 app.add_middleware(GZipMiddleware,minimum_size=500)
 app.mount("/photos",StaticFiles(directory=DATA/"photos",check_dir=False),name="photos")
 
@@ -55,9 +57,26 @@ def read_json(path, default):
     except (OSError,ValueError):return default
 def write_hazards(items):
     with _REPORT_LOCK:
-        temporary=HAZARDS.with_suffix(".tmp")
-        temporary.write_text(json.dumps(items,indent=2,ensure_ascii=False,allow_nan=False)+"\n",encoding="utf-8")
-        temporary.replace(HAZARDS)
+        HAZARDS.parent.mkdir(parents=True,exist_ok=True)
+        temporary=None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=HAZARDS.parent,prefix=HAZARDS.name+".",suffix=".tmp",delete=False) as handle:
+                temporary=Path(handle.name)
+                handle.write(json.dumps(items,indent=2,ensure_ascii=False,allow_nan=False)+"\n")
+                handle.flush();os.fsync(handle.fileno())
+            os.replace(temporary,HAZARDS)
+        finally:
+            if temporary is not None and temporary.exists():temporary.unlink()
+
+def require_admin(request:Request, token_header:str|None=Header(default=None,alias="X-Navable-Admin-Token")):
+    configured=os.environ.get("NAVABLE_ADMIN_TOKEN")
+    if configured:
+        if token_header is None or not hmac.compare_digest(token_header,configured):
+            raise HTTPException(403,detail="A valid X-Navable-Admin-Token header is required")
+        return
+    host=request.client.host if request.client else ""
+    if host not in {"127.0.0.1","::1","localhost"}:
+        raise HTTPException(403,detail="Admin actions are limited to localhost until NAVABLE_ADMIN_TOKEN is configured")
 def resolve(value):
     for p in read_json(PLACES,[]):
         if p["name"].casefold()==value.strip().casefold():return float(p["lat"]),float(p["lon"])
@@ -226,7 +245,7 @@ def report(lat:float=Form(...),lon:float=Form(...),hazard_type:str=Form(...),sev
         items=read_json(HAZARDS,[]);items.append(item);write_hazards(items)
     return item
 @app.delete("/hazards/{hazard_id}")
-def delete_hazard(hazard_id:str):
+def delete_hazard(hazard_id:str,_admin=Depends(require_admin)):
     with _REPORT_LOCK:
         items=read_json(HAZARDS,[]); deleted=next((h for h in items if h.get("id")==hazard_id),None); filtered=[h for h in items if h.get("id")!=hazard_id]
         if len(filtered)==len(items):raise HTTPException(404,detail="Hazard not found")
@@ -239,8 +258,10 @@ def delete_hazard(hazard_id:str):
                 except OSError as error:logging.getLogger("uvicorn.error").warning("Could not remove deleted report photo: %s",error)
     return {"deleted":hazard_id}
 @app.post("/admin/reset")
-def reset():
-    items=read_json(SEED,[]);write_hazards(items);return {"ok":True,"hazards":items}
+def reset(_admin=Depends(require_admin)):
+    with _REPORT_LOCK:
+        items=read_json(SEED,[]);write_hazards(items)
+    return {"ok":True,"hazards":items}
 @app.get("/",include_in_schema=False)
 def dashboard():
     page=ROOT/"web"/"index.html"
